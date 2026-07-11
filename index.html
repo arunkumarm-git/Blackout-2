@@ -8,7 +8,8 @@
     <!-- Google Fonts for Horror UI and Retro Camera UI -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Share+Tech+Mono&display=swap"
+    <link
+        href="https://fonts.googleapis.com/css2?family=Eater&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Special+Elite&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=8">
     <!-- CrazyGames SDK v2 -->
@@ -22,6 +23,8 @@
     <!-- Retro CRT Grain and Vignette Filter -->
     <div class="crt-overlay"></div>
     <div class="vignette"></div>
+    <!-- Freeze Screen Vignette Overlay -->
+    <div id="freeze-overlay"></div>
 
     <!-- Jumpscare Overlay -->
     <div id="jumpscare-container" class="hidden">
@@ -52,7 +55,7 @@
     <div id="menu-screen" class="ui-screen hidden">
         <div class="menu-content menu-inst-content">
             <p class="menu-top-label">A SURVIVAL HORROR GAME &bull; USE HEADPHONES</p>
-            <h1 class="main-title-logo">BLACK<span class="red-glow">OUT</span></h1>
+            <h1 class="main-title-logo">BLACK<span class="red-glow">OUT 2</span></h1>
             <p class="main-subtitle-desc italic-desc" style="font-size: 0.82rem;">You are trapped in a cursed forest
                 haunted by restless spirits. Use your camera flash to stun and dissolve them. Find and cleanse the
                 cursed altars to break the seal and escape before the darkness consumes you.</p>
@@ -222,6 +225,7 @@
                     <div class="radar-grid-circle circle-2"></div>
                     <div class="radar-crosshair-v"></div>
                     <div class="radar-crosshair-h"></div>
+                    <div class="radar-view-cone"></div>
                     <div class="radar-player-ping"></div>
                 </div>
                 <div class="radar-label">SENSOR SENSE</div>
@@ -256,6 +260,15 @@
             </div>
         </div>
 
+        <!-- Warmth/Body Heat Bar -->
+        <div id="warmth-container">
+            <span class="warmth-label">BODY HEAT</span>
+            <div class="warmth-bar-bg">
+                <div id="warmth-bar" class="warmth-bar-fill"></div>
+            </div>
+            <span id="warmth-text">98.6&deg;F</span>
+        </div>
+
         <!-- Interaction Prompt Overlay (centered) -->
         <div id="interact-prompt" class="hidden">PRESS [E] TO LIGHT CAMPFIRE</div>
     </div>
@@ -264,7 +277,7 @@
     <div id="death-screen" class="ui-screen hidden">
         <div class="menu-content">
             <h1 class="death-title">YOUR HEART STOPPED</h1>
-            <p class="death-reason">You were consumed by the entities of the Blackout forest.</p>
+            <p id="death-reason" class="death-reason">You were consumed by the entities of the Blackout forest.</p>
             <p class="stats">Spirits Captured: <span id="death-score" class="red-text font-numeric">0</span>
                 &nbsp;/&nbsp; <span id="death-altars" class="red-text font-numeric">0 / 3 Altars</span></p>
             <button id="btn-retry" class="btn-horror">TRY AGAIN</button>
@@ -297,7 +310,7 @@
                 <button id="btn-prev-victory" class="btn-horror btn-gold-outline"
                     style="font-size: 0.8rem; visibility: hidden; padding: 6px 16px;">◀ BACK</button>
                 <div id="victory-stats" class="hidden"
-                    style="text-align: center; margin: 0 10px; font-family: 'Share Tech Mono', monospace; font-size: 0.8rem;">
+                    style="text-align: center; margin: 0 10px; font-family: 'Special Elite', monospace; font-size: 0.8rem;">
                     Spirits: <span id="victory-score" class="highlight-green">0</span> &nbsp;|&nbsp;
                     Time: <span id="victory-time" class="highlight-amber">00:00</span>
                 </div>

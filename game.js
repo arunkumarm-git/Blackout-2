@@ -77,7 +77,8 @@ class AudioSystem {
     constructor() {
         this.ctx = null;
         this.wind = null;
-        this.music = null;
+        this.musicAmbient = null;
+        this.musicChase = null;
         this.moans = [];
         this.screams = [];
         this.breath = null;
@@ -101,9 +102,13 @@ class AudioSystem {
         this.wind.loop = true;
         this.wind.volume = 0.55;
 
-        this.music = new Audio('assets/Sounds/ghostband.mp3');
-        this.music.loop = true;
-        this.music.volume = 0.25;
+        this.musicAmbient = new Audio('assets/Sounds/ambient_horror.mp3');
+        this.musicAmbient.loop = true;
+        this.musicAmbient.volume = 0.35;
+
+        this.musicChase = new Audio('assets/Sounds/chase_horror.mp3');
+        this.musicChase.loop = true;
+        this.musicChase.volume = 0.0;
 
         this.breath = new Audio('assets/Sounds/ghostbreath.flac');
         this.breath.loop = true;
@@ -129,7 +134,8 @@ class AudioSystem {
                 this.synthesizeWind();
             });
 
-        this.music.play().catch(err => console.log("Music play blocked:", err));
+        this.musicAmbient.play().catch(err => console.log("Ambient music play blocked:", err));
+        this.musicChase.play().catch(err => console.log("Chase music play blocked:", err));
         this.breath.play().catch(err => console.log("Breath play blocked:", err));
 
         this.unlocked = true;
@@ -139,7 +145,8 @@ class AudioSystem {
         if (!this.unlocked) return;
         try {
             this.wind.pause();
-            this.music.pause();
+            if (this.musicAmbient) this.musicAmbient.pause();
+            if (this.musicChase) this.musicChase.pause();
             this.breath.pause();
             if (this.flatlineOsc) {
                 this.flatlineOsc.stop();
@@ -157,7 +164,8 @@ class AudioSystem {
     resumeAll() {
         if (!this.unlocked) return;
         this.wind.play().catch(e => {});
-        this.music.play().catch(e => {});
+        if (this.musicAmbient) this.musicAmbient.play().catch(e => {});
+        if (this.musicChase) this.musicChase.play().catch(e => {});
         this.breath.play().catch(e => {});
     }
 
@@ -213,6 +221,97 @@ class AudioSystem {
             s.currentTime = 0;
         }
         s.play().catch(e => {});
+
+        // Dynamic horrifying Web Audio API synthesized stinger
+        this.synthesizeJumpscareStinger();
+    }
+
+    synthesizeJumpscareStinger() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 1. Terrifying Low-Frequency Bass Shockwave / Thump with wave distortion
+        const bassOsc = this.ctx.createOscillator();
+        const bassGain = this.ctx.createGain();
+        bassOsc.type = 'sine';
+        bassOsc.frequency.setValueAtTime(130, now);
+        bassOsc.frequency.exponentialRampToValueAtTime(10, now + 0.8);
+        
+        bassGain.gain.setValueAtTime(0.8, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+        const makeDistortionCurve = (amount) => {
+            const k = typeof amount === 'number' ? amount : 50;
+            const n_samples = 44100;
+            const curve = new Float32Array(n_samples);
+            const deg = Math.PI / 180;
+            for (let i = 0; i < n_samples; ++i) {
+                const x = (i * 2) / n_samples - 1;
+                curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+            }
+            return curve;
+        };
+
+        const distNode = this.ctx.createWaveShaper();
+        distNode.curve = makeDistortionCurve(100);
+
+        bassOsc.connect(distNode);
+        distNode.connect(bassGain);
+        bassGain.connect(this.ctx.destination);
+        bassOsc.start(now);
+        bassOsc.stop(now + 1.2);
+
+        // 2. High-Pitch Screeching Metallic Stingers (Multi-oscillator detuning)
+        const numOscs = 4;
+        const baseFreq = 880; 
+        for (let i = 0; i < numOscs; i++) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+
+            osc.type = (i % 2 === 0) ? 'sawtooth' : 'triangle';
+            const detuneAmount = (Math.random() - 0.5) * 60; 
+            osc.frequency.setValueAtTime(baseFreq + (i * 120), now);
+            osc.frequency.linearRampToValueAtTime(baseFreq + (i * 120) + (Math.random() > 0.5 ? 200 : -200), now + 0.6);
+            osc.detune.setValueAtTime(detuneAmount, now);
+
+            filter.type = 'peaking';
+            filter.frequency.setValueAtTime(2500, now);
+            filter.Q.setValueAtTime(4.0, now);
+
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 1.0);
+        }
+    }
+
+    updateMusic(anyGhostChasing, closestGhostDist, deltaTime) {
+        if (!this.unlocked || !this.musicAmbient || !this.musicChase) return;
+
+        let targetAmbientVol = 0.35;
+        let targetChaseVol = 0.0;
+
+        if (anyGhostChasing && closestGhostDist !== Infinity) {
+            const maxChaseDist = 40.0;
+            const minChaseDist = 2.8;
+            const clampDist = Math.max(minChaseDist, Math.min(maxChaseDist, closestGhostDist));
+            const ratio = 1 - (clampDist - minChaseDist) / (maxChaseDist - minChaseDist); 
+
+            targetChaseVol = 0.15 + ratio * 0.45; // 0.15 to 0.60
+            targetAmbientVol = 0.35 * (1 - ratio); 
+        } else {
+            targetAmbientVol = 0.35;
+            targetChaseVol = 0.0;
+        }
+
+        this.musicAmbient.volume = THREE.MathUtils.lerp(this.musicAmbient.volume, targetAmbientVol, deltaTime * 1.5);
+        this.musicChase.volume = THREE.MathUtils.lerp(this.musicChase.volume, targetChaseVol, deltaTime * 1.5);
     }
 
     playMoan() {
@@ -514,6 +613,17 @@ let isPaused = false; // True when pointer lock lost during STATE_PLAY
 let scene, camera, renderer;
 let ambientLight, moonLight, playerFlashLight, playerAmbientLight;
 
+// Pre-allocated reusable vectors for performance (eliminates GC lag stutters)
+const tempVec1 = new THREE.Vector3();
+const tempVec2 = new THREE.Vector3();
+const tempVec3 = new THREE.Vector3();
+const tempPlayerPos = new THREE.Vector3();
+const tempRepelVector = new THREE.Vector3();
+const tempViewDir = new THREE.Vector3();
+const moveForward = new THREE.Vector3();
+const moveRight = new THREE.Vector3();
+const playerMoveDirection = new THREE.Vector3();
+
 // Flashlight & battery variables
 let flashlight;
 let flashlightActive = false;
@@ -605,6 +715,11 @@ const ecgLength = 60;
 for (let i = 0; i < ecgLength; i++) ecgHistory.push(15);
 let ecgTime = 0;
 
+// Warmth/Temperature System
+let warmth = 100.0;
+const WARMTH_DROP_RATE = 1.6;     // drops in ~62 seconds in the cold
+const WARMTH_REGEN_RATE = 10.0;   // regens in 10 seconds near lit campfire
+
 // HTML DOM references
 const initScreen = document.getElementById('init-screen');
 const btnInitAudio = document.getElementById('btn-init-audio');
@@ -638,6 +753,10 @@ const scoreText = document.getElementById('death-score');
 const deathAltarsText = document.getElementById('death-altars');
 const victoryScoreText = document.getElementById('victory-score');
 const victoryTimeText = document.getElementById('victory-time');
+
+const warmthBar = document.getElementById('warmth-bar');
+const warmthText = document.getElementById('warmth-text');
+const freezeOverlay = document.getElementById('freeze-overlay');
 
 // Time tracker
 let clock = new THREE.Clock();
@@ -701,10 +820,7 @@ function initEngine() {
 
     // Camera Flash Point Light
     playerFlashLight = new THREE.PointLight(0xffffff, 0, 50, 1.4);
-    playerFlashLight.castShadow = true;
-    playerFlashLight.shadow.bias = -0.0002;
-    playerFlashLight.shadow.mapSize.width = 512;
-    playerFlashLight.shadow.mapSize.height = 512;
+    playerFlashLight.castShadow = false; // Point light shadows are extremely expensive (6 render passes). Disabled for performance.
     camera.add(playerFlashLight);
 
     // Viewfinder ambient night light
@@ -927,7 +1043,7 @@ function spawnCursedAltars() {
         // Altar Cursed Beacon Point Light
         const altarLight = new THREE.PointLight(0xaa22ff, 1.8, 12, 1.5);
         altarLight.position.set(0, 2.3, 0);
-        altarLight.castShadow = true;
+        altarLight.castShadow = false; // Disabled point light shadows to avoid rendering the scene 18 extra times per frame.
         altarGroup.add(altarLight);
 
         // Rising evil particles
@@ -1440,8 +1556,7 @@ function spawnCampfires() {
 
         const fireLight = new THREE.PointLight(0xff7722, 2.5, 20, 1.2);
         fireLight.position.set(0, 0.6, 0);
-        fireLight.castShadow = true;
-        fireLight.shadow.bias = -0.0003;
+        fireLight.castShadow = false; // Disabled point light shadows on campfires to avoid rendering scene 30 extra times.
         campGroup.add(fireLight);
 
         // Flame Embers Particle System
@@ -1882,7 +1997,7 @@ function updateGhosts(deltaTime, time) {
 
         // Campfire sanctuaries repel chasing ghosts
         let nearCampfire = false;
-        let repelVector = new THREE.Vector3();
+        tempRepelVector.set(0, 0, 0);
         campfires.forEach(fire => {
             if (fire.lit) {
                 const fdx = ghost.mesh.position.x - fire.x;
@@ -1890,7 +2005,8 @@ function updateGhosts(deltaTime, time) {
                 const fdist = Math.sqrt(fdx*fdx + fdz*fdz);
                 if (fdist < 10.0) {
                     nearCampfire = true;
-                    repelVector.add(new THREE.Vector3(fdx, 0, fdz).normalize());
+                    tempVec1.set(fdx, 0, fdz).normalize();
+                    tempRepelVector.add(tempVec1);
                 }
             }
         });
@@ -1913,13 +2029,12 @@ function updateGhosts(deltaTime, time) {
 
         // Handle keykeeper freezing when looked at (Weeping Angel AI)
         if (ghost.type === GHOST_KEYKEEPER && ghost.state !== 'stunned') {
-            const viewDir = new THREE.Vector3();
-            camera.getWorldDirection(viewDir);
-            viewDir.y = 0;
-            viewDir.normalize();
+            camera.getWorldDirection(tempViewDir);
+            tempViewDir.y = 0;
+            tempViewDir.normalize();
 
-            const toGhost = new THREE.Vector3(-dx, 0, -dz).normalize();
-            const dot = viewDir.dot(toGhost);
+            tempVec1.set(-dx, 0, -dz).normalize();
+            const dot = tempViewDir.dot(tempVec1);
 
             if (dot > 0.42) {
                 isMoving = false;
@@ -1936,13 +2051,12 @@ function updateGhosts(deltaTime, time) {
         // Shine flashlight on ghost to slow them down
         let shinedByFlashlight = false;
         if (flashlightActive && ghost.state !== 'stunned' && ghost.state !== 'dying') {
-            const viewDir = new THREE.Vector3();
-            camera.getWorldDirection(viewDir);
-            viewDir.y = 0;
-            viewDir.normalize();
+            camera.getWorldDirection(tempViewDir);
+            tempViewDir.y = 0;
+            tempViewDir.normalize();
 
-            const toGhost = new THREE.Vector3(-dx, 0, -dz).normalize();
-            const dot = viewDir.dot(toGhost);
+            tempVec1.set(-dx, 0, -dz).normalize();
+            const dot = tempViewDir.dot(tempVec1);
 
             if (dot >= 0.90 && dist <= 25.0) {
                 shinedByFlashlight = true;
@@ -1978,9 +2092,9 @@ function updateGhosts(deltaTime, time) {
             }
 
             if (nearCampfire) {
-                repelVector.normalize();
-                ghost.mesh.position.x += repelVector.x * ghost.speed * 1.6 * deltaTime;
-                ghost.mesh.position.z += repelVector.z * ghost.speed * 1.6 * deltaTime;
+                tempRepelVector.normalize();
+                ghost.mesh.position.x += tempRepelVector.x * ghost.speed * 1.6 * deltaTime;
+                ghost.mesh.position.z += tempRepelVector.z * ghost.speed * 1.6 * deltaTime;
             } else {
                 let dirX = dx / dist;
                 let dirZ = dz / dist;
@@ -2163,6 +2277,10 @@ function updateHeartRate(closestGhostDist, deltaTime) {
             audioSystem.adjustBreathVolume(0);
         }
     }
+
+    // Crossfade ambient & chase music based on state and distance
+    audioSystem.updateMusic(anyGhostChasing, closestGhostDist, deltaTime);
+
     hrBpmText.textContent = `${heartRateBPM} BPM`;
 
     heartbeatTimer -= deltaTime;
@@ -2323,22 +2441,22 @@ function toggleNightVision() {
 function updatePlayerMovement(deltaTime) {
     if (gameState !== STATE_PLAY) return;
 
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(playerGroup.quaternion);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(playerGroup.quaternion);
+    moveForward.set(0, 0, -1).applyQuaternion(playerGroup.quaternion);
+    moveRight.set(1, 0, 0).applyQuaternion(playerGroup.quaternion);
     
-    forward.y = 0;
-    forward.normalize();
-    right.y = 0;
-    right.normalize();
+    moveForward.y = 0;
+    moveForward.normalize();
+    moveRight.y = 0;
+    moveRight.normalize();
 
-    const moveDirection = new THREE.Vector3();
-    if (keys.w) moveDirection.add(forward);
-    if (keys.s) moveDirection.sub(forward);
-    if (keys.d) moveDirection.add(right);
-    if (keys.a) moveDirection.sub(right);
+    playerMoveDirection.set(0, 0, 0);
+    if (keys.w) playerMoveDirection.add(moveForward);
+    if (keys.s) playerMoveDirection.sub(moveForward);
+    if (keys.d) playerMoveDirection.add(moveRight);
+    if (keys.a) playerMoveDirection.sub(moveRight);
 
     // --- STAMINA SYSTEM ---
-    const wantsToSprint = keys.shift && moveDirection.lengthSq() > 0;
+    const wantsToSprint = keys.shift && playerMoveDirection.lengthSq() > 0;
     let isSprinting = false;
 
     if (isExhausted) {
@@ -2355,7 +2473,7 @@ function updatePlayerMovement(deltaTime) {
             isExhausted = true;
             triggerFearCaption('exhausted');
         }
-    } else if (moveDirection.lengthSq() > 0) {
+    } else if (playerMoveDirection.lengthSq() > 0) {
         // Walking: regen slower
         stamina = Math.min(STAMINA_MAX, stamina + STAMINA_REGEN_RATE * 0.6 * deltaTime);
     } else {
@@ -2372,21 +2490,21 @@ function updatePlayerMovement(deltaTime) {
         }
     }
 
-    const isMoving = moveDirection.lengthSq() > 0;
+    const isMoving = playerMoveDirection.lengthSq() > 0;
 
     if (isMoving) {
-        moveDirection.normalize();
+        playerMoveDirection.normalize();
         
         const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
-        const newPos = playerGroup.position.clone().addScaledVector(moveDirection, speed * deltaTime);
+        tempPlayerPos.copy(playerGroup.position).addScaledVector(playerMoveDirection, speed * deltaTime);
         
         const halfBox = MAP_SIZE * 0.55;
-        if (Math.abs(newPos.x) < halfBox && Math.abs(newPos.z) < halfBox) {
+        if (Math.abs(tempPlayerPos.x) < halfBox && Math.abs(tempPlayerPos.z) < halfBox) {
             // Sliding collision resolution: push player out of obstacles and allow sliding
             for (let i = 0; i < treeColliders.length; i++) {
                 const collider = treeColliders[i];
-                const dx = newPos.x - collider.x;
-                const dz = newPos.z - collider.z;
+                const dx = tempPlayerPos.x - collider.x;
+                const dz = tempPlayerPos.z - collider.z;
                 const distSq = dx*dx + dz*dz;
                 const minDist = collider.r + 0.7;
                 
@@ -2395,11 +2513,11 @@ function updatePlayerMovement(deltaTime) {
                     const pushX = (dx / (dist || 1)) * (minDist - dist);
                     const pushZ = (dz / (dist || 1)) * (minDist - dist);
                     
-                    newPos.x += pushX;
-                    newPos.z += pushZ;
+                    tempPlayerPos.x += pushX;
+                    tempPlayerPos.z += pushZ;
                 }
             }
-            playerGroup.position.copy(newPos);
+            playerGroup.position.copy(tempPlayerPos);
         }
 
         // Head bob effect (stronger when sprinting)
@@ -2743,6 +2861,12 @@ function triggerDeath() {
     document.exitPointerLock();
     hudContainer.classList.add('hidden');
     deathScreen.classList.remove('hidden');
+    
+    const reasonEl = document.getElementById('death-reason');
+    if (reasonEl) {
+        reasonEl.textContent = "You were consumed by the entities of the Blackout forest.";
+    }
+    
     scoreText.textContent = ghostsCaptured;
     if (deathAltarsText) {
         deathAltarsText.textContent = `${altarsCleansed} / 3 Altars`;
@@ -2752,7 +2876,28 @@ function triggerDeath() {
     audioSystem.stopAll();
     audioSystem.playFlatline();
     reportGameplayStop();
-    // Stop flatline after it fades out (handled inside playFlatline now)
+}
+
+function triggerFreezingDeath() {
+    gameState = STATE_DEATH;
+    document.exitPointerLock();
+    hudContainer.classList.add('hidden');
+    deathScreen.classList.remove('hidden');
+    
+    const reasonEl = document.getElementById('death-reason');
+    if (reasonEl) {
+        reasonEl.textContent = "You froze to death in the silent, cursed cold of the Blackout forest.";
+    }
+    
+    scoreText.textContent = ghostsCaptured;
+    if (deathAltarsText) {
+        deathAltarsText.textContent = `${altarsCleansed} / 3 Altars`;
+    }
+    document.body.classList.remove('hud-glitch');
+
+    audioSystem.stopAll();
+    audioSystem.playFlatline();
+    reportGameplayStop();
 }
 
 function triggerVictory() {
@@ -2762,7 +2907,7 @@ function triggerVictory() {
 const storySlidesData = [
     { text: "October 14, 1998. During a backpacking expedition, you took a wrong turn and got separated from your group. Wandering deeper into the trees, you realized you were completely lost in the Blackout Forest." },
     { text: "Out of the thick, freezing fog, a mysterious old hermit silently approached. Before you could speak, he pressed a vintage camera and a custom viewfinder into your hands." },
-    { text: "'Cursed stone altars bind this forest,' the old man whispered. 'Aim your camera at the altar crystals and flash them to purge the seal. Banish the spirits. Flash once to <span class='green-glow'>STUN</span> them, and flash again while they are stunned to <span class='amber-glow'>DISSOLVE</span> them.'" },
+    { text: "'Cursed stone altars bind this forest,' the old man whispered. 'Aim your camera at the altar crystals and flash them to purge the seal. Banish the spirits. Flash once to <span class='green-glow'>STUN</span> them, and flash again while they are stunned to <span class='amber-glow'>DISSOLVE</span> them. <span class='orange-glow'>Ignite campfires</span> to keep yourself warm and repel the entities, or freeze to death in this cursed cold.'" },
     { text: "In the blink of an eye, the hermit vanished back into the mist. Only the quiet thrum of the camera remains in your hands. Cleanse the <span class='highlight'>3 cursed altars</span> and dissolve <span class='highlight'>5 spirits</span> to find your way back home." }
 ];
 
@@ -2988,6 +3133,7 @@ function startGame() {
     flashCooldownTimer = 0;
     batteryLevelValue = 100.0;
     heartRateBPM = 72;
+    warmth = 100.0;
     filmCapturedText.textContent = '0';
     flashlightActive = false;
     nightVisionActive = false;
@@ -3100,11 +3246,47 @@ function animate() {
             if (fire.lit) {
                 const dx = playerGroup.position.x - fire.x;
                 const dz = playerGroup.position.z - fire.z;
-                if (dx*dx + dz*dz < 49) {
+                if (dx*dx + dz*dz < 49) { // Using standard distance checking formula
                     nearCampfire = true;
                 }
             }
         });
+
+        // --- WARMTH / TEMPERATURE SYSTEM ---
+        if (nearCampfire) {
+            warmth = Math.min(100.0, warmth + deltaTime * WARMTH_REGEN_RATE);
+        } else {
+            warmth = Math.max(0.0, warmth - deltaTime * WARMTH_DROP_RATE);
+        }
+
+        if (warmthBar && warmthText && freezeOverlay) {
+            const warmthInt = Math.floor(warmth);
+            warmthBar.style.width = `${warmthInt}%`;
+            
+            // Map warmth to body temperature (98.6°F down to 90.0°F)
+            const bodyTempF = 90.0 + (warmth / 100.0) * 8.6;
+            warmthText.textContent = `${bodyTempF.toFixed(1)}°F`;
+
+            if (warmth <= 50.0) {
+                warmthBar.classList.add('cold');
+                warmthText.style.color = '#88ddff';
+            } else {
+                warmthBar.classList.remove('cold');
+                warmthText.style.color = '#ff6666';
+            }
+
+            // Expand freeze vignette overlay
+            const shadowIntensity = (100.0 - warmth) / 100.0;
+            if (shadowIntensity > 0) {
+                freezeOverlay.style.boxShadow = `inset 0 0 ${40 + shadowIntensity * 120}px rgba(0, 170, 255, ${shadowIntensity * 0.55})`;
+            } else {
+                freezeOverlay.style.boxShadow = 'none';
+            }
+        }
+
+        if (warmth <= 0.0) {
+            triggerFreezingDeath();
+        }
 
         // Flashlight battery drain (always active, campfire does NOT recharge)
         if (flashlightActive) {
@@ -3219,10 +3401,34 @@ function onWindowResize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
+function requestFullscreenMode() {
+    const docEl = document.documentElement;
+    const requestMethod = docEl.requestFullscreen || 
+                          docEl.webkitRequestFullscreen || 
+                          docEl.mozRequestFullScreen || 
+                          docEl.msRequestFullscreen;
+    if (requestMethod) {
+        requestMethod.call(docEl).catch(err => {
+            console.log("Fullscreen request failed:", err);
+            const bodyEl = document.body;
+            const bodyRequestMethod = bodyEl.requestFullscreen || 
+                                      bodyEl.webkitRequestFullscreen || 
+                                      bodyEl.mozRequestFullScreen || 
+                                      bodyEl.msRequestFullscreen;
+            if (bodyRequestMethod) {
+                bodyRequestMethod.call(bodyEl).catch(e => console.log("Body fullscreen failed too:", e));
+            }
+        });
+    }
+}
+
 if (btnInitAudio) {
     btnInitAudio.addEventListener('click', () => {
         audioSystem.init();
         audioSystem.resumeAll();
+        
+        requestFullscreenMode();
+
         if (initScreen) initScreen.classList.add('hidden');
         if (menuScreen) menuScreen.classList.remove('hidden');
     });
@@ -3232,6 +3438,7 @@ const btnPrevSlide = document.getElementById('btn-prev-slide');
 const btnNextSlide = document.getElementById('btn-next-slide');
 
 btnPlay.addEventListener('click', () => {
+    requestFullscreenMode();
     startStoryIntro();
 });
 
@@ -3289,16 +3496,19 @@ btnSkipStory.addEventListener('click', () => {
 });
 
 btnBegin.addEventListener('click', () => {
+    requestFullscreenMode();
     document.body.requestPointerLock();
     startGame();
 });
 
 btnRetry.addEventListener('click', () => {
+    requestFullscreenMode();
     document.body.requestPointerLock();
     startGame();
 });
 
 btnReplay.addEventListener('click', () => {
+    requestFullscreenMode();
     document.body.requestPointerLock();
     startGame();
 });

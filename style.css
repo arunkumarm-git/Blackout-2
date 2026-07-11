@@ -1,4 +1,4 @@
-/* Reset and Base Styles */
+﻿/* Reset and Base Styles */
 * {
     box-sizing: border-box;
     margin: 0;
@@ -16,7 +16,7 @@ body, html {
     height: 100%;
     overflow: hidden;
     background-color: #02020a;
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     color: #e5e5e5;
 }
 
@@ -113,7 +113,7 @@ body, html {
 
 /* Glitch Title Effect */
 .glitch-title {
-    font-family: 'Creepster', cursive;
+    font-family: 'Eater', cursive;
     font-size: 4rem;
     color: #ff3333;
     letter-spacing: 4px;
@@ -164,7 +164,7 @@ body, html {
     background: linear-gradient(180deg, #330000 0%, #1a0000 100%);
     border: 1px solid #ff3333;
     color: #ff3333;
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 1.2rem;
     padding: 12px 36px;
     cursor: pointer;
@@ -550,7 +550,7 @@ body, html {
 
 /* Death and Victory Screens custom font elements */
 .death-title {
-    font-family: 'Creepster', cursive;
+    font-family: 'Eater', cursive;
     font-size: 4.5rem;
     color: #990000;
     text-shadow: 0 0 20px rgba(0, 0, 0, 0.8), 0 0 8px rgba(153, 0, 0, 0.5);
@@ -565,7 +565,7 @@ body, html {
 }
 
 .victory-title {
-    font-family: 'Creepster', cursive;
+    font-family: 'Eater', cursive;
     font-size: 4.5rem;
     color: #00ff66;
     text-shadow: 0 0 20px rgba(0, 0, 0, 0.8), 0 0 8px rgba(0, 255, 102, 0.5);
@@ -887,7 +887,7 @@ body.hud-glitch #hud-container {
 
 /* --- New Menu Redesign & Layout --- */
 .menu-top-label {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.78rem;
     letter-spacing: 4px;
     color: rgba(255, 255, 255, 0.45);
@@ -896,7 +896,7 @@ body.hud-glitch #hud-container {
 }
 
 .main-title-logo {
-    font-family: 'Creepster', cursive;
+    font-family: 'Eater', cursive;
     font-size: 5.5rem;
     letter-spacing: 8px;
     color: #ffffff;
@@ -923,7 +923,7 @@ body.hud-glitch #hud-container {
 }
 
 .main-subtitle-desc {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.95rem;
     color: rgba(255, 255, 255, 0.65);
     line-height: 1.6;
@@ -932,7 +932,7 @@ body.hud-glitch #hud-container {
 }
 
 .main-subtitle-desc.font-serif {
-    font-family: Georgia, serif;
+    font-family: 'Cormorant Garamond', Georgia, serif;
     font-style: italic;
     color: #9090a0;
     font-size: 1.05rem;
@@ -986,7 +986,7 @@ body.hud-glitch #hud-container {
 }
 
 .warning-text {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.8rem;
     color: #c8bba8;
     line-height: 1.45;
@@ -1004,7 +1004,7 @@ body.hud-glitch #hud-container {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.85rem;
     letter-spacing: 2px;
     color: rgba(255, 255, 255, 0.45);
@@ -1044,7 +1044,7 @@ body.hud-glitch #hud-container {
 }
 
 .grid-item-header {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.9rem;
     letter-spacing: 1.5px;
     color: #c29d38;
@@ -1054,7 +1054,7 @@ body.hud-glitch #hud-container {
 }
 
 .grid-item-body {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.82rem;
     color: #9a9ab0;
     line-height: 1.45;
@@ -1107,7 +1107,7 @@ body.hud-glitch #hud-container {
     color: #c29d38;
     text-shadow: 0 0 4px rgba(194, 157, 56, 0.3);
     box-shadow: 0 0 8px rgba(194, 157, 56, 0.08);
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 1.05rem;
     letter-spacing: 3px;
     padding: 13px 38px;
@@ -1136,7 +1136,7 @@ body.hud-glitch #hud-container {
 }
 
 .font-numeric {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 1.25rem;
     font-weight: bold;
 }
@@ -1149,7 +1149,7 @@ body.hud-glitch #hud-container {
     transform: translateX(-50%);
     max-width: 70%;
     text-align: center;
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 1.05rem;
     color: #cccccc;
     text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 1);
@@ -1196,7 +1196,7 @@ body.hud-glitch #hud-container {
     align-items: center;
     gap: 8px;
     z-index: 10;
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
 }
 
 .stamina-label {
@@ -1273,7 +1273,7 @@ body.hud-glitch #hud-container {
 }
 
 .story-slide-text {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.82rem;
     color: #cccccc;
     line-height: 1.7;
@@ -1301,6 +1301,11 @@ body.hud-glitch #hud-container {
 .story-slide-text span.amber-glow {
     color: #ffaa00;
     text-shadow: 0 0 8px rgba(255, 170, 0, 0.4);
+}
+
+.story-slide-text span.orange-glow {
+    color: #ff7722;
+    text-shadow: 0 0 8px rgba(255, 119, 34, 0.4);
 }
 
 @keyframes story-fade-in {
@@ -1332,7 +1337,7 @@ body.hud-glitch #hud-container {
 }
 
 .story-img-label {
-    font-family: 'Share Tech Mono', monospace;
+    font-family: 'Special Elite', monospace;
     font-size: 0.72rem;
     letter-spacing: 3px;
     font-weight: bold;
@@ -1381,6 +1386,91 @@ body.hud-glitch #hud-container {
 .story-begin-btn {
     animation: story-fade-in 0.6s ease forwards;
 }
+
+/* Radar FOV View Cone */
+.radar-view-cone {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 60px;
+    height: 60px;
+    background: radial-gradient(circle at bottom, rgba(0, 255, 102, 0.22) 0%, rgba(0, 255, 102, 0.08) 50%, rgba(0, 255, 102, 0) 75%);
+    clip-path: polygon(50% 100%, 12% 0%, 88% 0%);
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 0 2px rgba(0, 255, 102, 0.15));
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Freeze Screen Overlay Vignette */
+#freeze-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 8;
+    box-shadow: inset 0 0 0px rgba(0, 170, 255, 0);
+    transition: box-shadow 0.25s ease-out;
+}
+
+/* Warmth / Body Heat Bar HUD element */
+#warmth-container {
+    position: absolute;
+    top: 100px;
+    right: 30px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    font-family: 'Special Elite', monospace;
+}
+
+.warmth-label {
+    font-size: 0.65rem;
+    color: #ff6666;
+    letter-spacing: 2px;
+    opacity: 0.8;
+}
+
+.warmth-bar-bg {
+    width: 110px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 102, 102, 0.25);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.warmth-bar-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #ff3b30, #ff9500);
+    border-radius: 2px;
+    transition: width 0.2s ease-out, background 0.4s ease;
+}
+
+/* Icy blue color when player body temperature is dangerously low */
+.warmth-bar-fill.cold {
+    background: linear-gradient(90deg, #007aff, #00c7fc);
+    animation: warmth-cold-flicker 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes warmth-cold-flicker {
+    0% { opacity: 0.5; }
+    100% { opacity: 1.0; }
+}
+
+#warmth-text {
+    font-size: 0.72rem;
+    color: #ff6666;
+    width: 48px;
+    text-align: right;
+    letter-spacing: 0.5px;
+    transition: color 0.4s ease;
+}
+
 
 
 
