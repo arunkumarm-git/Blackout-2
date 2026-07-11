@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blackout 2 - Horror Game</title>
+    <!-- Google Fonts for Horror UI and Retro Camera UI -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Share+Tech+Mono&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=8">
+    <!-- CrazyGames SDK v2 -->
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v2.js"></script>
+</head>
+
+<body>
+    <!-- Three.js Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Retro CRT Grain and Vignette Filter -->
+    <div class="crt-overlay"></div>
+    <div class="vignette"></div>
+
+    <!-- Jumpscare Overlay -->
+    <div id="jumpscare-container" class="hidden">
+        <img id="jumpscare-ghost" src="assets/images/Ghost.png" alt="Ghost Jumpscare">
+        <div class="jumpscare-blood-splatter"></div>
+    </div>
+
+    <!-- Audio Initialization Screen -->
+    <div id="init-screen" class="ui-screen">
+        <div class="menu-content menu-init-content">
+            <p class="menu-top-label">A LISTENING GAME &bull; FOR HEADPHONES</p>
+            <h1 class="main-title-logo">BLACK<span class="red-glow">OUT 2</span></h1>
+            <p class="main-subtitle-desc font-serif">The dark is full of whispers. Plug in your headphones, close your
+                eyes, and listen.</p>
+
+            <div class="critical-warning-box">
+                <span class="warning-icon">&#9650;</span>
+                <span class="warning-text">CRITICAL WARNING: PREGNANT WOMEN, PATIENTS WITH HEART CONDITIONS, AND OLD
+                    FELLOWS MUST NOT PLAY THIS GAME DUE TO SEVERE JUMP SCARES AND TERRIFYING AUDIO FREQUENCIES. PLEASE
+                    DON'T DIE.</span>
+            </div>
+
+            <button id="btn-init-audio" class="btn-horror btn-gold-outline">INITIALIZE AUDIO & LISTEN</button>
+        </div>
+    </div>
+
+    <!-- Main Menu / Title Screen -->
+    <div id="menu-screen" class="ui-screen hidden">
+        <div class="menu-content menu-inst-content">
+            <p class="menu-top-label">A SURVIVAL HORROR GAME &bull; USE HEADPHONES</p>
+            <h1 class="main-title-logo">BLACK<span class="red-glow">OUT</span></h1>
+            <p class="main-subtitle-desc italic-desc" style="font-size: 0.82rem;">You are trapped in a cursed forest
+                haunted by restless spirits. Use your camera flash to stun and dissolve them. Find and cleanse the
+                cursed altars to break the seal and escape before the darkness consumes you.</p>
+
+            <div class="warning-box">
+                <span class="warning-icon">&#9650;</span>
+                <span class="warning-text" style="font-size: 0.7rem;">CONTAINS FLASHING LIGHTS, JUMP SCARES &amp;
+                    INTENSE AUDIO. PLAY AT YOUR OWN RISK.</span>
+            </div>
+
+            <div class="headphones-recommended">
+                <span class="headphone-icon">&#127911;</span>
+                <span class="headphone-text" style="font-size: 0.72rem;">HEADPHONES STRONGLY RECOMMENDED</span>
+            </div>
+
+            <div class="instructions-grid" style="font-size: 0.75rem; margin-bottom: 25px;">
+                <div class="grid-item">
+                    <div class="grid-item-header" style="font-size: 0.7rem; color: #ff3333;">01 &mdash; CONTROLS</div>
+                    <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
+                        <span class="highlight-white">WASD</span> = Move &nbsp;|&nbsp; <span
+                            class="highlight-amber">SHIFT</span> = Sprint &nbsp;|&nbsp; <span
+                            class="highlight-green">SPACE</span> = Jump<br>
+                        <span class="highlight-white">LEFT-CLICK</span> = Camera Flash (Banish)<br>
+                        <span class="highlight-white">RIGHT-CLICK</span> = Toggle Flashlight &nbsp;|&nbsp; <span
+                            class="highlight-white">TAB</span> = Night Vision<br>
+                        <span class="highlight-white">E</span> = Interact (Campfire / Altars)
+                    </div>
+                </div>
+
+                <div class="grid-item">
+                    <div class="grid-item-header" style="font-size: 0.7rem;">02 &mdash; TRACKING</div>
+                    <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
+                        Move cursor to aim the UV beam. Spirits leave <span class="highlight-green">bright green
+                            footprints</span>. Geiger counter on the back of the camera blinks green when aimed directly
+                        at a spirit.
+                    </div>
+                </div>
+
+                <div class="grid-item">
+                    <div class="grid-item-header" style="font-size: 0.7rem;">03 &mdash; CAMPFIRES</div>
+                    <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
+                        Press <span class="highlight-white">E</span> to ignite campfires. They act as safe zones that
+                        repel spirits, but their EM interference will <span class="highlight-amber">jam your camera
+                            flash</span>.
+                    </div>
+                </div>
+
+                <div class="grid-item">
+                    <div class="grid-item-header" style="font-size: 0.7rem; color: #c29d38;">04 &mdash; MISSION</div>
+                    <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
+                        Flash a spirit once to <span class="highlight-green">stun</span> it, then flash again to <span
+                            class="highlight-amber">dissolve</span> it. Dissolve <span class="highlight-red">5
+                            spirits</span> and cleanse <span class="highlight-red">3 cursed altars</span> to escape the
+                        forest.
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-play" class="btn-horror btn-gold-outline" style="font-size: 0.9rem;">ENTER THE DARK</button>
+        </div>
+    </div>
+
+    <!-- Story Intro Screen (slideshow before gameplay) -->
+    <div id="story-screen" class="ui-screen hidden">
+        <div class="story-container">
+            <!-- Slide 1 -->
+            <div class="story-slide active" data-index="0">
+                <img src="assets/story_slide_1.png" alt="Lost Explorer" class="story-slide-img">
+                <div class="story-slide-text" id="slide-text-0"></div>
+            </div>
+
+            <!-- Slide 2 -->
+            <div class="story-slide" data-index="1">
+                <img src="assets/story_slide_2.png" alt="Mysterious Hermit" class="story-slide-img">
+                <div class="story-slide-text" id="slide-text-1"></div>
+            </div>
+
+            <!-- Slide 3 -->
+            <div class="story-slide" data-index="2">
+                <img src="assets/story_slide_3.png" alt="Left Alone" class="story-slide-img">
+                <div class="story-slide-text" id="slide-text-2"></div>
+            </div>
+
+            <!-- Slide 4 -->
+            <div class="story-slide" data-index="3">
+                <div class="story-img-pair">
+                    <div class="story-img-card">
+                        <img src="assets/altar_cursed.png" alt="Cursed Altar" class="story-altar-img">
+                        <span class="story-img-label label-cursed">CURSED ALTAR</span>
+                    </div>
+                    <div class="story-img-arrow">&#10140;</div>
+                    <div class="story-img-card">
+                        <img src="assets/altar_cleansed.png" alt="Cleansed Altar" class="story-altar-img">
+                        <span class="story-img-label label-cleansed">CLEANSED ALTAR</span>
+                    </div>
+                </div>
+                <div class="story-slide-text" id="slide-text-3"></div>
+            </div>
+
+            <!-- Controls -->
+            <div class="story-controls">
+                <button id="btn-prev-slide" class="btn-horror btn-gold-outline"
+                    style="font-size: 0.8rem; visibility: hidden; padding: 6px 16px;">◀ BACK</button>
+                <button id="btn-skip-story" class="btn-horror btn-gold-outline story-skip-btn"
+                    style="font-size: 0.8rem; padding: 6px 16px; margin: 0 10px;">SKIP INTRO</button>
+                <button id="btn-next-slide" class="btn-horror btn-gold-outline"
+                    style="font-size: 0.8rem; padding: 6px 16px;">NEXT ▶</button>
+                <button id="btn-begin" class="btn-horror btn-gold-outline story-begin-btn hidden"
+                    style="font-size: 0.9rem; padding: 8px 24px;">BEGIN HUNT</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- HUD Viewfinder Overlay (Fatal Frame Style) -->
+    <div id="hud-container" class="hidden">
+        <!-- Viewfinder corner lines -->
+        <div class="corner top-left"></div>
+        <div class="corner top-right"></div>
+        <div class="corner bottom-left"></div>
+        <div class="corner bottom-right"></div>
+
+        <!-- Viewfinder center crosshair / focus bracket -->
+        <div class="center-bracket">
+            <div class="focus-reticle"></div>
+        </div>
+
+        <!-- Camera HUD info -->
+        <div class="hud-top-left">
+            <div class="rec-indicator">
+                <span class="rec-dot"></span>
+                <span>REC</span>
+            </div>
+            <div class="timecode" id="hud-timecode">00:00:00</div>
+        </div>
+
+        <div class="hud-top-right">
+            <div class="battery-container">
+                <span class="battery-label">FLASH BATT</span>
+                <div class="battery-body">
+                    <div id="battery-level" class="battery-level"></div>
+                </div>
+                <span id="battery-text" class="battery-text">100%</span>
+            </div>
+        </div>
+
+        <div class="hud-bottom-left">
+            <div class="heart-rate-monitor">
+                <span class="hr-heart">♥</span>
+                <span class="hr-label">HEART RATE:</span>
+                <span id="hr-bpm" class="hr-bpm">72 BPM</span>
+            </div>
+            <div class="ecg-graph">
+                <svg viewBox="0 0 100 30" class="ecg-svg">
+                    <path id="ecg-path" d="M0,15 L30,15 L35,5 L40,25 L45,15 L50,15 L55,5 L60,25 L65,15 L100,15"
+                        fill="none" stroke="#ff3333" stroke-width="1.5"></path>
+                </svg>
+            </div>
+        </div>
+
+        <div class="hud-bottom-center">
+            <div class="radar-container">
+                <div class="radar-screen">
+                    <div class="radar-sweep"></div>
+                    <div id="radar-blips"></div>
+                    <div class="radar-grid-circle circle-1"></div>
+                    <div class="radar-grid-circle circle-2"></div>
+                    <div class="radar-crosshair-v"></div>
+                    <div class="radar-crosshair-h"></div>
+                    <div class="radar-player-ping"></div>
+                </div>
+                <div class="radar-label">SENSOR SENSE</div>
+            </div>
+        </div>
+
+        <div class="hud-bottom-right">
+            <div class="film-count">
+                <span class="film-icon">🕯️</span>
+                <span class="film-label">ALTARS CLEANSED:</span>
+                <span id="film-captured" class="film-value">0</span>
+                <span class="film-slash">/</span>
+                <span id="film-total" class="film-total">3</span>
+            </div>
+            <div id="recharge-status" class="recharge-status ready">FLASH READY</div>
+        </div>
+
+        <!-- Flash Blinding Overlay -->
+        <div id="flash-overlay"></div>
+
+        <!-- Interactive HUD Alert Overlay -->
+        <div id="hud-alert">BATTERY RECHARGED</div>
+
+        <!-- Fear Caption Subtitle (contextual player dialogue) -->
+        <div id="fear-caption"></div>
+
+        <!-- Stamina Bar -->
+        <div id="stamina-container">
+            <span class="stamina-label">STAMINA</span>
+            <div class="stamina-bar-bg">
+                <div id="stamina-bar" class="stamina-bar-fill"></div>
+            </div>
+        </div>
+
+        <!-- Interaction Prompt Overlay (centered) -->
+        <div id="interact-prompt" class="hidden">PRESS [E] TO LIGHT CAMPFIRE</div>
+    </div>
+
+    <!-- Death / Game Over Screen -->
+    <div id="death-screen" class="ui-screen hidden">
+        <div class="menu-content">
+            <h1 class="death-title">YOUR HEART STOPPED</h1>
+            <p class="death-reason">You were consumed by the entities of the Blackout forest.</p>
+            <p class="stats">Spirits Captured: <span id="death-score" class="red-text font-numeric">0</span>
+                &nbsp;/&nbsp; <span id="death-altars" class="red-text font-numeric">0 / 3 Altars</span></p>
+            <button id="btn-retry" class="btn-horror">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <!-- Victory Screen (slideshow ending story) -->
+    <div id="victory-screen" class="ui-screen hidden">
+        <div class="story-container">
+            <!-- Slide 1 -->
+            <div class="victory-slide active" data-index="0">
+                <img src="assets/victory_slide_1.png" alt="Purifying Light" class="story-slide-img">
+                <div class="story-slide-text" id="victory-text-0"></div>
+            </div>
+
+            <!-- Slide 2 -->
+            <div class="victory-slide" data-index="1">
+                <img src="assets/victory_slide_2.png" alt="Walking to campsite" class="story-slide-img">
+                <div class="story-slide-text" id="victory-text-1"></div>
+            </div>
+
+            <!-- Slide 3 -->
+            <div class="victory-slide" data-index="2">
+                <img src="assets/victory_slide_3.png" alt="Reunited" class="story-slide-img">
+                <div class="story-slide-text" id="victory-text-2"></div>
+            </div>
+
+            <!-- Controls -->
+            <div class="story-controls">
+                <button id="btn-prev-victory" class="btn-horror btn-gold-outline"
+                    style="font-size: 0.8rem; visibility: hidden; padding: 6px 16px;">◀ BACK</button>
+                <div id="victory-stats" class="hidden"
+                    style="text-align: center; margin: 0 10px; font-family: 'Share Tech Mono', monospace; font-size: 0.8rem;">
+                    Spirits: <span id="victory-score" class="highlight-green">0</span> &nbsp;|&nbsp;
+                    Time: <span id="victory-time" class="highlight-amber">00:00</span>
+                </div>
+                <button id="btn-next-victory" class="btn-horror btn-gold-outline"
+                    style="font-size: 0.8rem; padding: 6px 16px; margin-left: 10px;">NEXT ▶</button>
+                <button id="btn-replay" class="btn-horror btn-gold-outline story-begin-btn hidden"
+                    style="font-size: 0.9rem; padding: 8px 24px; margin-left: 10px;">PLAY AGAIN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Audio initialization prompt (fallback overlay if user lock is lost) -->
+    <div id="resume-screen" class="ui-screen hidden">
+        <div class="menu-content">
+            <h2>CLICK TO RESUME</h2>
+            <p>Connection to viewfinder lost.</p>
+        </div>
+    </div>
+
+    <!-- Import Three.js using ES Modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.152.2/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.152.2/examples/jsm/"
+            }
+        }
+    </script>
+
+    <!-- Main Game Script -->
+    <script type="module" src="game.js?v=11"></script>
+</body>
+
+</html>
