@@ -15,9 +15,21 @@
     <link rel="stylesheet" href="style.css?v=8">
     <!-- CrazyGames SDK v2 -->
     <script src="https://sdk.crazygames.com/crazygames-sdk-v2.js"></script>
+    <!-- GSAP for UI & Cutscene Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <!-- Theatre.js Core & Studio browser bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/@theatre/browser-bundles@0.7.0/dist/core-and-studio.js"></script>
 </head>
 
 <body>
+    <!-- Cinematic Overlay (Letterbox Bars, Subtitles, and Skip Button) -->
+    <div id="cinematic-container" class="hidden">
+        <div class="cinematic-bar top-bar"></div>
+        <div class="cinematic-bar bottom-bar"></div>
+        <div id="cinematic-subtitles"></div>
+        <div id="cinematic-skip">PRESS [SPACE] TO SKIP</div>
+    </div>
+
     <!-- Three.js Canvas Container -->
     <div id="canvas-container"></div>
 

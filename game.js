@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CutsceneManager } from './cutscenes.js';
 
 // ==========================================
 // CRAZYGAMES SDK WRAPPER & HELPERS
@@ -775,6 +776,8 @@ const STATE_VICTORY = 4;
 
 let gameState = STATE_MENU;
 let isPaused = false; // True when pointer lock lost during STATE_PLAY
+let isInCutscene = false;
+let cutsceneManager;
 
 // Three.js instances
 let scene, camera, renderer;
@@ -1055,6 +1058,28 @@ function initEngine() {
 
     window.addEventListener('resize', onWindowResize);
     setupInputControls();
+
+    // Initialize Cutscene Manager
+    cutsceneManager = new CutsceneManager({
+        THREE,
+        scene,
+        camera,
+        playerGroup,
+        moonLight,
+        ambientLight,
+        getAltars: () => altars,
+        getGhosts: () => ghosts,
+        getTerrainHeight: (x, z) => getTerrainHeight(x, z),
+        onCutsceneStart: () => {
+            isInCutscene = true;
+            if (hudContainer) hudContainer.classList.add('hidden');
+        },
+        onCutsceneEnd: () => {
+            isInCutscene = false;
+            if (hudContainer) hudContainer.classList.remove('hidden');
+        }
+    });
+
     reportLoadingStop();
 }
 
@@ -2519,7 +2544,7 @@ function updateGhosts(deltaTime, time) {
         }
 
         // --- ENEMY STATE MACHINE / CHASE LOGIC ---
-        let isMoving = true;
+        let isMoving = !isInCutscene;
         let currentSpeed = ghost.speed;
 
         // Campfire sanctuaries repel chasing ghosts
@@ -2542,7 +2567,7 @@ function updateGhosts(deltaTime, time) {
         if (nearCampfire) {
             ghost.state = 'drifting';
             ghost.eyeMat.color.setHex(0xff1122); // Reset eye color
-        } else if (dist <= baseDetectionRange && ghost.state === 'drifting') {
+        } else if (!isInCutscene && dist <= baseDetectionRange && ghost.state === 'drifting') {
             // Player detected! Trigger CHASE
             ghost.state = 'chasing';
             audioSystem.playMoan();
@@ -3063,6 +3088,7 @@ function animateECGGraph(deltaTime) {
 // ==========================================
 function setupInputControls() {
     window.addEventListener('keydown', (e) => {
+        if (isInCutscene) return;
         const k = e.key.toLowerCase();
         if (k === 'w' || k === 'arrowup') keys.w = true;
         if (k === 'a' || k === 'arrowleft') keys.a = true;
@@ -3102,7 +3128,7 @@ function setupInputControls() {
                 clock.getDelta(); // discard large delta from pause
             }
         } else {
-            if (gameState === STATE_PLAY) {
+            if (gameState === STATE_PLAY && !isInCutscene) {
                 isPaused = true;
                 resumeScreen.classList.remove('hidden');
                 audioSystem.stopAll();
@@ -3114,7 +3140,7 @@ function setupInputControls() {
     });
 
     document.addEventListener('mousemove', (e) => {
-        if (document.pointerLockElement !== document.body || gameState !== STATE_PLAY) return;
+        if (document.pointerLockElement !== document.body || gameState !== STATE_PLAY || isInCutscene) return;
 
         const sensitivity = 0.0022;
         mouseLook.yaw -= e.movementX * sensitivity;
@@ -3128,6 +3154,7 @@ function setupInputControls() {
     window.addEventListener('contextmenu', e => e.preventDefault());
 
     window.addEventListener('mousedown', (e) => {
+        if (isInCutscene) return;
         if (document.pointerLockElement !== document.body) return;
         if (e.button === 0) {
             fireCameraFlash();
@@ -3175,7 +3202,7 @@ function repelPlayer(pos) {
 }
 
 function updatePlayerMovement(deltaTime) {
-    if (gameState !== STATE_PLAY) return;
+    if (gameState !== STATE_PLAY || isInCutscene) return;
 
     moveForward.set(0, 0, -1).applyQuaternion(playerGroup.quaternion);
     moveRight.set(1, 0, 0).applyQuaternion(playerGroup.quaternion);
@@ -3616,6 +3643,7 @@ function triggerLightningStrike() {
 // JUMPSCARE & GAME STATE TRIGGERS
 // ==========================================
 function triggerJumpscare(attackingGhost) {
+    if (isInCutscene) return;
     gameState = STATE_JUMPSCARE;
     shakeStrength = 1.2;
 
@@ -3686,7 +3714,13 @@ function triggerFreezingDeath() {
 }
 
 function triggerVictory() {
-    startVictorySlideshow();
+    if (cutsceneManager) {
+        cutsceneManager.playVictoryCutscene(() => {
+            startVictorySlideshow();
+        });
+    } else {
+        startVictorySlideshow();
+    }
 }
 
 const storySlidesData = [
@@ -4042,10 +4076,16 @@ function startGame() {
 
     clock.getDelta();
 
-    // Trigger opening caption after a short delay
-    setTimeout(() => {
-        triggerFearCaption('start');
-    }, 2500);
+    // Start intro cutscene
+    if (cutsceneManager) {
+        cutsceneManager.playIntroCutscene(() => {
+            triggerFearCaption('start');
+        });
+    } else {
+        setTimeout(() => {
+            triggerFearCaption('start');
+        }, 2500);
+    }
 
     reportGameplayStart();
 }
