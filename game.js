@@ -82,9 +82,11 @@ class AudioSystem {
         this.moans = [];
         this.screams = [];
         this.breath = null;
+        this.laugh = null;
         this.unlocked = false;
         this.flatlineOsc = null;
         this.windSource = null;
+        this.thunderAudio = null;
     }
 
     init() {
@@ -114,6 +116,9 @@ class AudioSystem {
         this.breath.loop = true;
         this.breath.volume = 0; // modulated by distance
 
+        this.laugh = new Audio('assets/Sounds/ghost_laugh.mp3');
+        this.laugh.volume = 0.55;
+
         this.screams = [
             new Audio('assets/Sounds/ghost_1.flac'),
             new Audio('assets/Sounds/ghost_2.flac')
@@ -125,6 +130,9 @@ class AudioSystem {
             moan.volume = 0.4;
             this.moans.push(moan);
         }
+
+        this.thunderAudio = new Audio('assets/Sounds/thunder.mp3');
+        this.thunderAudio.volume = 0.8;
 
         // Attempt playback
         this.wind.play()
@@ -148,6 +156,8 @@ class AudioSystem {
             if (this.musicAmbient) this.musicAmbient.pause();
             if (this.musicChase) this.musicChase.pause();
             this.breath.pause();
+            if (this.laugh) this.laugh.pause();
+            if (this.thunderAudio) this.thunderAudio.pause();
             if (this.flatlineOsc) {
                 this.flatlineOsc.stop();
                 this.flatlineOsc = null;
@@ -167,6 +177,121 @@ class AudioSystem {
         if (this.musicAmbient) this.musicAmbient.play().catch(e => {});
         if (this.musicChase) this.musicChase.play().catch(e => {});
         this.breath.play().catch(e => {});
+    }
+
+    playLaugh() {
+        if (!this.unlocked || !this.laugh) return;
+        try {
+            if (!this.laugh.paused) {
+                this.laugh.currentTime = 0;
+            }
+            // Randomize volume and playback rate slightly for variance
+            this.laugh.volume = 0.45 + Math.random() * 0.25;
+            this.laugh.play().catch(e => {});
+        } catch (e) {
+            console.warn("Ghost laugh playback error:", e);
+        }
+    }
+
+    playGeigerClick(rateScale) {
+        if (!this.ctx) return;
+        try {
+            const now = this.ctx.currentTime;
+            const duration = 0.006;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+
+            osc.type = 'triangle';
+            // Adjust pitch/frequency to sound higher/faster when aimed at target
+            osc.frequency.setValueAtTime(600 + rateScale * 900 + Math.random() * 200, now);
+
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1000, now);
+            filter.Q.setValueAtTime(2.0, now);
+
+            gain.gain.setValueAtTime(0.06 + rateScale * 0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+        } catch (e) {
+            console.warn("Geiger click synthesis error:", e);
+        }
+    }
+
+    playThunder() {
+        if (!this.ctx) return;
+        
+        if (this.thunderAudio) {
+            this.thunderAudio.currentTime = 0;
+            this.thunderAudio.play().catch(err => console.warn("Failed to play thunder audio:", err));
+        }
+
+        try {
+            const now = this.ctx.currentTime;
+            
+            // 1. Synthesize Thunder Crack (sharp low impact)
+            const crackOsc = this.ctx.createOscillator();
+            const crackGain = this.ctx.createGain();
+            
+            crackOsc.type = 'sawtooth';
+            crackOsc.frequency.setValueAtTime(80, now);
+            crackOsc.frequency.linearRampToValueAtTime(30, now + 0.35);
+            
+            crackGain.gain.setValueAtTime(0.5, now);
+            crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+            
+            const crackFilter = this.ctx.createBiquadFilter();
+            crackFilter.type = 'lowpass';
+            crackFilter.frequency.setValueAtTime(250, now);
+            
+            crackOsc.connect(crackFilter);
+            crackFilter.connect(crackGain);
+            crackGain.connect(this.ctx.destination);
+            
+            crackOsc.start(now);
+            crackOsc.stop(now + 0.4);
+            
+            // 2. Synthesize Rolling Thunder (low-frequency noise rumble)
+            const bufferSize = this.ctx.sampleRate * 4.0;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            
+            const noiseNode = this.ctx.createBufferSource();
+            noiseNode.buffer = buffer;
+            
+            const rumbleFilter = this.ctx.createBiquadFilter();
+            rumbleFilter.type = 'bandpass';
+            rumbleFilter.frequency.setValueAtTime(55, now);
+            rumbleFilter.Q.setValueAtTime(1.5, now);
+            
+            const rumbleGain = this.ctx.createGain();
+            
+            // Automation curves to simulate rolling echoes
+            rumbleGain.gain.setValueAtTime(0.0, now);
+            rumbleGain.gain.linearRampToValueAtTime(0.35, now + 0.2);
+            rumbleGain.gain.linearRampToValueAtTime(0.15, now + 0.85);
+            rumbleGain.gain.linearRampToValueAtTime(0.28, now + 1.35);
+            rumbleGain.gain.linearRampToValueAtTime(0.08, now + 2.2);
+            rumbleGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.9);
+            
+            noiseNode.connect(rumbleFilter);
+            rumbleFilter.connect(rumbleGain);
+            rumbleGain.connect(this.ctx.destination);
+            
+            noiseNode.start(now);
+            noiseNode.stop(now + 4.0);
+        } catch (e) {
+            console.warn("Thunder sound synthesis error:", e);
+        }
     }
 
     // Synthesize real-time wind howls using white noise and sweeping bandpass filter
@@ -757,6 +882,17 @@ const victoryTimeText = document.getElementById('victory-time');
 const warmthBar = document.getElementById('warmth-bar');
 const warmthText = document.getElementById('warmth-text');
 const freezeOverlay = document.getElementById('freeze-overlay');
+const heartbeatOverlay = document.getElementById('heartbeat-overlay');
+const focusReticle = document.querySelector('.focus-reticle');
+
+// New Visual, Audio, & AI Global Tracking Variables
+let heartbeatPulse = 0.0;
+let footprints = [];
+let geigerTimer = 0.0;
+let soundLaughTimer = 15.0 + Math.random() * 15.0;
+let lightningTimer = 15.0 + Math.random() * 20.0;
+
+
 
 // Time tracker
 let clock = new THREE.Clock();
@@ -1370,11 +1506,24 @@ const FEAR_CAPTIONS = {
         "The dark is alive... I can feel it pressing in...",
         "Every rustle could be one of them...",
     ],
+    // Player is freezing
+    freezing: [
+        "I am freezing, need campfire...",
+        "I am freezing... need campfire...",
+        "The cold is getting to me... I need a campfire...",
+        "I'm freezing to death... where is a campfire?",
+        "this game cretor is shitty man... why is it so cold?",
+        "My hands are numb... I need warmth...",
+    ],
     // Just dissolved a ghost
     dissolved: [
         "Got it! One less of those things...",
         "The light burned right through it...",
         "That's how you die, you spectral freak...",
+        "I almost pissed my pant...",
+        "Oh god... I almost pissed my pant...",
+        "Holy shit, that was close... I almost pissed my pant...",
+        "this game cretor is shitty man... that scared the crap out of me...",
     ],
     // Altar cleansed
     cleansed: [
@@ -1452,7 +1601,13 @@ function updateFearCaptions(deltaTime, time) {
         return;
     }
 
-    // Priority 3: Health critical
+    // Priority 3: Freezing
+    if (warmth <= 45.0) {
+        triggerFearCaption('freezing');
+        return;
+    }
+
+    // Priority 4: Health critical
     if (health <= 30 && health > 0) {
         triggerFearCaption('critical');
         return;
@@ -1835,6 +1990,45 @@ function createKeykeeperMesh(bodyMat, coreMat) {
     return group;
 }
 
+function spawnGhostFootprint(x, z, angle, side) {
+    try {
+        const fpGeo = new THREE.PlaneGeometry(0.32, 0.48);
+        const fpMat = new THREE.MeshBasicMaterial({
+            color: 0x00ff44,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const fpMesh = new THREE.Mesh(fpGeo, fpMat);
+        
+        fpMesh.rotation.x = -Math.PI / 2;
+        fpMesh.rotation.z = -angle;
+
+        const lateralOffset = (side === 0) ? -0.22 : 0.22;
+        const forwardOffset = 0.15;
+        
+        const offset = new THREE.Vector3(lateralOffset, 0, forwardOffset);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+        
+        const fx = x + offset.x;
+        const fz = z + offset.z;
+        const fy = getTerrainHeight(fx, fz) + 0.02;
+
+        fpMesh.position.set(fx, fy, fz);
+        scene.add(fpMesh);
+
+        footprints.push({
+            mesh: fpMesh,
+            material: fpMat,
+            timer: 7.0,
+            maxTime: 7.0
+        });
+    } catch (e) {
+        console.warn("Error spawning footprint:", e);
+    }
+}
+
 function spawnGhost() {
     if (gameState !== STATE_PLAY) return;
 
@@ -1911,7 +2105,13 @@ function spawnGhost() {
         stunTimer: 0.0,
         deathTimer: 0.0,
         originalColorHex: colorHex,
-        originalLightHex: lightHex
+        originalLightHex: lightHex,
+        invisible: false,
+        invisibilityTimer: (type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0,
+        lastFootprintTime: 0.0,
+        footprintSide: 0,
+        warpTimer: (type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0,
+        turnAwayTimer: 0.0
     });
 }
 
@@ -1923,8 +2123,25 @@ function updateGhosts(deltaTime, time) {
     const playerX = playerGroup.position.x;
     const playerZ = playerGroup.position.z;
 
+    // 1. Update footprint meshes (fade out and remove when expired)
+    for (let j = footprints.length - 1; j >= 0; j--) {
+        const fp = footprints[j];
+        fp.timer -= deltaTime;
+        if (fp.timer <= 0) {
+            scene.remove(fp.mesh);
+            fp.mesh.geometry.dispose();
+            fp.mesh.material.dispose();
+            footprints.splice(j, 1);
+        } else {
+            fp.material.opacity = (fp.timer / fp.maxTime) * 0.85;
+        }
+    }
+
     // Detection variables based on flashlight state (STEALTH MECHANICS)
     const baseDetectionRange = flashlightActive ? 30.0 : 12.0;
+
+    let anyGhostAimed = false;
+    let closestActiveDist = Infinity;
 
     for (let i = ghosts.length - 1; i >= 0; i--) {
         const ghost = ghosts[i];
@@ -1954,6 +2171,14 @@ function updateGhosts(deltaTime, time) {
                 ghost.bodyMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.52 : (ghost.type === GHOST_QUEEN) ? 0.75 : 0.6;
                 ghost.coreMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.72 : (ghost.type === GHOST_QUEEN) ? 0.65 : 0.72;
                 ghost.eyeMat.color.setHex((ghost.type === GHOST_QUEEN) ? 0xffffff : 0xff1122);
+                
+                // Reset AI state variables
+                ghost.invisible = false;
+                ghost.invisibilityTimer = (ghost.type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0;
+                ghost.lastFootprintTime = 0.0;
+                ghost.footprintSide = 0;
+                ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0;
+                ghost.turnAwayTimer = 0.0;
             }
             continue;
         }
@@ -1991,6 +2216,11 @@ function updateGhosts(deltaTime, time) {
             continue;
         }
 
+        // Keep track of closest active ghost distance for heartbeat/Geiger systems
+        if (dist < closestActiveDist) {
+            closestActiveDist = dist;
+        }
+
         // --- ENEMY STATE MACHINE / CHASE LOGIC ---
         let isMoving = true;
         let currentSpeed = ghost.speed;
@@ -2019,6 +2249,9 @@ function updateGhosts(deltaTime, time) {
             // Player detected! Trigger CHASE
             ghost.state = 'chasing';
             audioSystem.playMoan();
+            if (Math.random() < 0.5) {
+                audioSystem.playLaugh();
+            }
             ghost.eyeMat.color.setHex(0xff0000); // glowing hot red eyes
             triggerHUDAlert("ENTITY DETECTED YOU - RUN!");
         } else if (dist > 40.0 && ghost.state === 'chasing') {
@@ -2027,8 +2260,50 @@ function updateGhosts(deltaTime, time) {
             ghost.eyeMat.color.setHex(0xff1122);
         }
 
-        // Handle keykeeper freezing when looked at (Weeping Angel AI)
-        if (ghost.type === GHOST_KEYKEEPER && ghost.state !== 'stunned') {
+        // --- GHOST-SPECIFIC AI LOGICS ---
+
+        // 1. Ghost Bride: Invisibility & Footprints
+        if (ghost.type === GHOST_BRIDE && ghost.state !== 'stunned' && ghost.state !== 'dying') {
+            ghost.invisibilityTimer -= deltaTime;
+            if (ghost.invisibilityTimer <= 0.0) {
+                ghost.invisible = !ghost.invisible;
+                ghost.invisibilityTimer = ghost.invisible ? (4.0 + Math.random() * 4.0) : (6.0 + Math.random() * 6.0);
+            }
+        } else {
+            ghost.invisible = false;
+        }
+
+        // 2. Ghost Queen: Teleport/Warp-chase
+        if (ghost.type === GHOST_QUEEN && ghost.state === 'chasing' && ghost.state !== 'stunned' && ghost.state !== 'dying') {
+            ghost.warpTimer -= deltaTime;
+            if (ghost.warpTimer <= 0.0) {
+                ghost.warpTimer = 5.0 + Math.random() * 5.0; // reset
+                
+                if (dist > 8.0 && dist < 35.0) {
+                    const oldPos = ghost.mesh.position.clone();
+                    
+                    // Warp closer at a random angle
+                    const randomAngle = Math.random() * Math.PI * 2;
+                    const targetDist = Math.max(5.5, dist * 0.45);
+                    const tx = playerX + Math.cos(randomAngle) * targetDist;
+                    const tz = playerZ + Math.sin(randomAngle) * targetDist;
+                    const ty = getTerrainHeight(tx, tz) + 1.8;
+                    
+                    ghost.mesh.position.set(tx, ty, tz);
+                    
+                    spawnCaptureParticles(oldPos, 0x6633cc);
+                    spawnCaptureParticles(ghost.mesh.position.clone(), 0x6633cc);
+                    
+                    audioSystem.playLaugh();
+                    shakeStrength = 0.45;
+                    triggerHUDAlert("ENTITY WARPED!");
+                }
+            }
+        }
+
+        // 3. Ghost Keykeeper: Weeping Angel crawl and turn-away teleport
+        let isLookingAtKeykeeper = false;
+        if (ghost.type === GHOST_KEYKEEPER && ghost.state !== 'stunned' && ghost.state !== 'dying') {
             camera.getWorldDirection(tempViewDir);
             tempViewDir.y = 0;
             tempViewDir.normalize();
@@ -2037,18 +2312,45 @@ function updateGhosts(deltaTime, time) {
             const dot = tempViewDir.dot(tempVec1);
 
             if (dot > 0.42) {
-                isMoving = false;
+                // Looked at: Keykeeper slow crawls at 15% speed
+                isLookingAtKeykeeper = true;
+                currentSpeed = ghost.speed * 0.15;
+                
                 ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.12, 0.1);
                 ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.18, 0.1);
                 ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 0.1, 0.1);
+                
+                ghost.turnAwayTimer = 0.0;
             } else {
+                // Not looked at: normal movement
                 ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.6, 0.1);
                 ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.72, 0.1);
                 ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 1.4, 0.1);
+                
+                if (ghost.state === 'chasing') {
+                    ghost.turnAwayTimer += deltaTime;
+                    if (ghost.turnAwayTimer >= 4.0) {
+                        ghost.turnAwayTimer = 0.0;
+                        
+                        const oldPos = ghost.mesh.position.clone();
+                        const dirX = dx / dist;
+                        const dirZ = dz / dist;
+                        const teleportDist = Math.max(3.8, dist - 12.0); // leap closer
+                        
+                        ghost.mesh.position.x = playerX - dirX * teleportDist;
+                        ghost.mesh.position.z = playerZ - dirZ * teleportDist;
+                        ghost.mesh.position.y = getTerrainHeight(ghost.mesh.position.x, ghost.mesh.position.z) + 1.8;
+                        
+                        spawnCaptureParticles(oldPos, 0x00ccbb);
+                        spawnCaptureParticles(ghost.mesh.position.clone(), 0x00ccbb);
+                        
+                        audioSystem.playMoan();
+                    }
+                }
             }
         }
 
-        // Shine flashlight on ghost to slow them down
+        // Shine flashlight on ghost to slow them down, and reveal invisible Bride
         let shinedByFlashlight = false;
         if (flashlightActive && ghost.state !== 'stunned' && ghost.state !== 'dying') {
             camera.getWorldDirection(tempViewDir);
@@ -2060,6 +2362,15 @@ function updateGhosts(deltaTime, time) {
 
             if (dot >= 0.90 && dist <= 25.0) {
                 shinedByFlashlight = true;
+            }
+        }
+
+        // Reveal mesh if visible or shined on by flashlight
+        if (ghost.state !== 'dead' && ghost.state !== 'dying') {
+            if (ghost.invisible) {
+                ghost.mesh.visible = shinedByFlashlight;
+            } else {
+                ghost.mesh.visible = true;
             }
         }
 
@@ -2080,9 +2391,22 @@ function updateGhosts(deltaTime, time) {
         } else if (ghost.state !== 'stunned' && ghost.state !== 'dying') {
             ghost.bodyMat.color.setHex(ghost.originalColorHex);
             ghost.light.color.setHex(ghost.originalLightHex);
-            const isFrozenKeykeeper = (ghost.type === GHOST_KEYKEEPER && !isMoving);
-            if (!isFrozenKeykeeper) {
+            if (!isLookingAtKeykeeper) {
                 ghost.light.intensity = 1.4;
+            }
+        }
+
+        // Geiger aimed checking (narrow dot and within range)
+        let isAimedAt = false;
+        if (ghost.state !== 'dying' && ghost.state !== 'dead') {
+            camera.getWorldDirection(tempViewDir);
+            tempViewDir.y = 0;
+            tempViewDir.normalize();
+            tempVec1.set(-dx, 0, -dz).normalize();
+            const dotVal = tempViewDir.dot(tempVec1);
+            if (dotVal >= 0.95 && dist <= 30.0) {
+                isAimedAt = true;
+                anyGhostAimed = true;
             }
         }
 
@@ -2107,6 +2431,16 @@ function updateGhosts(deltaTime, time) {
                     const driftAngle = time * 2.0 + ghost.angleOffset;
                     dirX += Math.sin(driftAngle) * 0.42;
                     dirZ += Math.cos(driftAngle) * 0.42;
+
+                    // Spawn footprints
+                    if (ghost.state === 'chasing' || ghost.state === 'drifting') {
+                        if (!ghost.lastFootprintTime || time - ghost.lastFootprintTime > 0.7) {
+                            ghost.lastFootprintTime = time;
+                            const dirAngle = Math.atan2(dx, dz);
+                            spawnGhostFootprint(ghost.mesh.position.x, ghost.mesh.position.z, dirAngle + Math.PI, ghost.footprintSide);
+                            ghost.footprintSide = 1 - ghost.footprintSide;
+                        }
+                    }
                 }
 
                 if (shinedByFlashlight) {
@@ -2144,12 +2478,50 @@ function updateGhosts(deltaTime, time) {
             ghost.bodyMat.color.setHex(ghost.originalColorHex);
             ghost.light.color.setHex(ghost.originalLightHex);
             ghost.eyeMat.color.setHex((ghost.type === GHOST_QUEEN) ? 0xffffff : 0xff1122);
+
+            ghost.invisible = false;
+            ghost.invisibilityTimer = (ghost.type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0;
+            ghost.lastFootprintTime = 0.0;
+            ghost.footprintSide = 0;
+            ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0;
+            ghost.turnAwayTimer = 0.0;
             continue;
         }
 
         // Jumpscare
         if (dist < 2.8 && gameState === STATE_PLAY) {
             triggerJumpscare(ghost);
+        }
+    }
+
+    // Update Geiger reticle state based on target aiming
+    if (focusReticle) {
+        if (anyGhostAimed) {
+            focusReticle.classList.add('aimed');
+        } else {
+            focusReticle.classList.remove('aimed');
+        }
+    }
+
+    // Tick Geiger counter sound
+    geigerTimer -= deltaTime;
+    if (geigerTimer <= 0.0) {
+        if (anyGhostAimed) {
+            // Aimed at target: rapid clicks
+            audioSystem.playGeigerClick(1.0);
+            const aimedDist = closestActiveDist !== Infinity ? closestActiveDist : 15.0;
+            geigerTimer = 0.04 + (aimedDist / 30.0) * 0.12;
+        } else if (closestActiveDist < 25.0) {
+            // Proximity warning clicks
+            const rateScale = 1.0 - (closestActiveDist / 25.0);
+            audioSystem.playGeigerClick(rateScale * 0.4);
+            geigerTimer = 0.35 + (closestActiveDist / 25.0) * 0.55;
+        } else {
+            // Rare background ambient radiation clicks
+            if (Math.random() < 0.15) {
+                audioSystem.playGeigerClick(0.0);
+            }
+            geigerTimer = 2.0 + Math.random() * 3.0;
         }
     }
 
@@ -2204,10 +2576,29 @@ function updateRadar(closestGhostDist) {
     });
     */
 
-    // Trigger Viewfinder Camera screen skew glitching on proximity
-    if (closestGhostDist < 16.0) {
+    // Trigger Viewfinder Camera screen skew glitching on proximity (organic and continuous under 30.0 units)
+    if (closestGhostDist < 30.0 && hudContainer) {
+        const glitchFactor = 1.0 - (closestGhostDist / 30.0);
+        
+        // Jitter / translation offset (up to 12px) and skew angle (up to 10 degrees)
+        const tx = (Math.random() - 0.5) * glitchFactor * 12.0;
+        const ty = (Math.random() - 0.5) * glitchFactor * 12.0;
+        const skew = (Math.random() - 0.5) * glitchFactor * 10.0;
+        
+        // CSS filters: contrast variance, random brightness spike/flicker, and hue color rotation
+        const contrast = 1.0 + (Math.random() - 0.3) * glitchFactor * 0.8;
+        const brightness = 1.0 + (Math.random() - 0.4) * glitchFactor * 0.6;
+        const hue = (Math.random() - 0.5) * glitchFactor * 25.0;
+        
+        hudContainer.style.transform = `translate(${tx}px, ${ty}px) skewX(${skew}deg)`;
+        hudContainer.style.filter = `contrast(${contrast}) brightness(${brightness}) hue-rotate(${hue}deg)`;
+        
         document.body.classList.add('hud-glitch');
     } else {
+        if (hudContainer) {
+            hudContainer.style.transform = '';
+            hudContainer.style.filter = '';
+        }
         document.body.classList.remove('hud-glitch');
     }
 }
@@ -2287,6 +2678,29 @@ function updateHeartRate(closestGhostDist, deltaTime) {
     if (heartbeatTimer <= 0) {
         audioSystem.playHeartbeat(heartRateBPM);
         heartbeatTimer = 60 / heartRateBPM;
+        heartbeatPulse = 1.0;
+    }
+
+    // Decay the visual heartbeat pulse
+    if (heartbeatPulse > 0.0) {
+        const decayRate = 3.2 + (heartRateBPM / 60.0) * 1.8;
+        heartbeatPulse = Math.max(0.0, heartbeatPulse - deltaTime * decayRate);
+    }
+
+    // Update the visual heartbeat vignette
+    if (heartbeatOverlay) {
+        const threatScale = Math.max(0.0, (heartRateBPM - 72) / 88.0);
+        const intensity = heartbeatPulse * threatScale;
+        
+        if (intensity > 0.01) {
+            heartbeatOverlay.style.opacity = intensity * 0.8;
+            heartbeatOverlay.style.boxShadow = `inset 0 0 ${40 + intensity * 90}px rgba(180, 0, 0, ${0.45 + intensity * 0.5})`;
+            heartbeatOverlay.style.transform = `scale(${1.0 + intensity * 0.02})`;
+        } else {
+            heartbeatOverlay.style.opacity = 0;
+            heartbeatOverlay.style.boxShadow = 'none';
+            heartbeatOverlay.style.transform = 'none';
+        }
     }
 
     animateECGGraph(deltaTime);
@@ -2827,6 +3241,47 @@ function spawnCaptureParticles(position, colorHex = 0x00ccff) {
     }
 }
 
+function triggerLightningStrike() {
+    if (gameState !== STATE_PLAY) return;
+
+    audioSystem.playThunder();
+
+    if (flashOverlay && ambientLight) {
+        const origAmbient = ambientLight.intensity;
+        
+        // Flash 1
+        flashOverlay.style.transition = 'none';
+        flashOverlay.style.backgroundColor = 'rgba(235, 245, 255, 0.96)';
+        flashOverlay.style.opacity = '1.0';
+        flashOverlay.offsetHeight;
+        ambientLight.intensity = 7.0;
+
+        setTimeout(() => {
+            flashOverlay.style.transition = 'opacity 0.15s ease-out';
+            flashOverlay.style.opacity = '0.0';
+            ambientLight.intensity = origAmbient + 1.2;
+
+            setTimeout(() => {
+                // Flash 2
+                flashOverlay.style.transition = 'none';
+                flashOverlay.style.backgroundColor = 'rgba(235, 245, 255, 0.98)';
+                flashOverlay.style.opacity = '1.0';
+                flashOverlay.offsetHeight;
+                ambientLight.intensity = 9.0;
+
+                setTimeout(() => {
+                    flashOverlay.style.transition = 'opacity 0.85s ease-out';
+                    flashOverlay.style.opacity = '0.0';
+                    
+                    setTimeout(() => {
+                        ambientLight.intensity = nightVisionActive ? 0.85 : 0.55;
+                    }, 850);
+                }, 40);
+            }, 100);
+        }, 60);
+    }
+}
+
 // ==========================================
 // JUMPSCARE & GAME STATE TRIGGERS
 // ==========================================
@@ -2908,6 +3363,7 @@ const storySlidesData = [
     { text: "October 14, 1998. During a backpacking expedition, you took a wrong turn and got separated from your group. Wandering deeper into the trees, you realized you were completely lost in the Blackout Forest." },
     { text: "Out of the thick, freezing fog, a mysterious old hermit silently approached. Before you could speak, he pressed a vintage camera and a custom viewfinder into your hands." },
     { text: "'Cursed stone altars bind this forest,' the old man whispered. 'Aim your camera at the altar crystals and flash them to purge the seal. Banish the spirits. Flash once to <span class='green-glow'>STUN</span> them, and flash again while they are stunned to <span class='amber-glow'>DISSOLVE</span> them. <span class='orange-glow'>Ignite campfires</span> to keep yourself warm and repel the entities, or freeze to death in this cursed cold.'" },
+    { text: "'Beware the three types of entities that stalk these woods,' the hermit warned. 'The <span class='green-glow'>Bride</span> turns invisible, leaving only glowing footprints; sweep your light or check the Geiger reticle to find her. The <span class='orange-glow'>Queen</span> is aggressive and will warp directly behind you. The <span class='amber-glow'>Keykeeper</span> crawls forward even when shined on, and teleports closer if you ignore her. Keep your camera aimed; the Geiger counter will tick faster and blink green when you point at them!'" },
     { text: "In the blink of an eye, the hermit vanished back into the mist. Only the quiet thrum of the camera remains in your hands. Cleanse the <span class='highlight'>3 cursed altars</span> and dissolve <span class='highlight'>5 spirits</span> to find your way back home." }
 ];
 
@@ -3177,6 +3633,19 @@ function startGame() {
     }
     ghosts = [];
 
+    // Clean up and dispose all active footprints
+    for (let i = 0; i < footprints.length; i++) {
+        scene.remove(footprints[i].mesh);
+        footprints[i].mesh.geometry.dispose();
+        footprints[i].mesh.material.dispose();
+    }
+    footprints = [];
+    geigerTimer = 0.0;
+    heartbeatPulse = 0.0;
+    lightningTimer = 15.0 + Math.random() * 20.0;
+
+
+
     for (let i = 0; i < MAX_GHOSTS; i++) {
         spawnGhost();
     }
@@ -3279,8 +3748,10 @@ function animate() {
             const shadowIntensity = (100.0 - warmth) / 100.0;
             if (shadowIntensity > 0) {
                 freezeOverlay.style.boxShadow = `inset 0 0 ${40 + shadowIntensity * 120}px rgba(0, 170, 255, ${shadowIntensity * 0.55})`;
+                freezeOverlay.style.setProperty('--freeze-opacity', shadowIntensity);
             } else {
                 freezeOverlay.style.boxShadow = 'none';
+                freezeOverlay.style.setProperty('--freeze-opacity', 0);
             }
         }
 
@@ -3372,6 +3843,20 @@ function animate() {
             audioSystem.playMoan();
             soundMoanTimer = 6.0 + Math.random() * 8.0;
         }
+
+        soundLaughTimer -= deltaTime;
+        if (soundLaughTimer <= 0) {
+            audioSystem.playLaugh();
+            soundLaughTimer = 18.0 + Math.random() * 22.0;
+        }
+
+        lightningTimer -= deltaTime;
+        if (lightningTimer <= 0) {
+            triggerLightningStrike();
+            lightningTimer = 35.0 + Math.random() * 40.0;
+        }
+
+
 
         if (fireflies) {
             const positions = fireflies.geometry.attributes.position.array;

@@ -25,6 +25,9 @@
     <div class="vignette"></div>
     <!-- Freeze Screen Vignette Overlay -->
     <div id="freeze-overlay"></div>
+    <!-- Heartbeat Red Vignette Overlay -->
+    <div id="heartbeat-overlay"></div>
+
 
     <!-- Jumpscare Overlay -->
     <div id="jumpscare-container" class="hidden">
@@ -88,9 +91,9 @@
                 <div class="grid-item">
                     <div class="grid-item-header" style="font-size: 0.7rem;">02 &mdash; TRACKING</div>
                     <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
-                        Move cursor to aim the UV beam. Spirits leave <span class="highlight-green">bright green
-                            footprints</span>. Geiger counter on the back of the camera blinks green when aimed directly
-                        at a spirit.
+                        Aim your camera at spirits. Spirits leave <span class="highlight-green">bright green
+                            footprints</span>. Geiger counter ticks rapidly and the central reticle blinks green when aimed directly
+                        at a spirit. Close proximity causes screen glitching.
                     </div>
                 </div>
 
@@ -104,12 +107,9 @@
                 </div>
 
                 <div class="grid-item">
-                    <div class="grid-item-header" style="font-size: 0.7rem; color: #c29d38;">04 &mdash; MISSION</div>
+                    <div class="grid-item-header" style="font-size: 0.7rem; color: #c29d38;">04 &mdash; ENEMY TYPES</div>
                     <div class="grid-item-body" style="font-size: 0.68rem; line-height: 1.4;">
-                        Flash a spirit once to <span class="highlight-green">stun</span> it, then flash again to <span
-                            class="highlight-amber">dissolve</span> it. Dissolve <span class="highlight-red">5
-                            spirits</span> and cleanse <span class="highlight-red">3 cursed altars</span> to escape the
-                        forest.
+                        Flash once to <span class="highlight-green">stun</span>, twice to <span class="highlight-amber">dissolve</span>. <span class="highlight-white">Bride</span> turns invisible (reveal with flashlight). <span class="highlight-white">Queen</span> is fast, warps behind you. <span class="highlight-white">Keykeeper</span> crawls when shined, teleports if ignored.
                     </div>
                 </div>
             </div>
@@ -139,8 +139,14 @@
                 <div class="story-slide-text" id="slide-text-2"></div>
             </div>
 
-            <!-- Slide 4 -->
+            <!-- Slide 4 (New) -->
             <div class="story-slide" data-index="3">
+                <img src="assets/story_slide_ghosts.png" alt="Specialized Ghost AI Types" class="story-slide-img">
+                <div class="story-slide-text" id="slide-text-3"></div>
+            </div>
+
+            <!-- Slide 5 -->
+            <div class="story-slide" data-index="4">
                 <div class="story-img-pair">
                     <div class="story-img-card">
                         <img src="assets/altar_cursed.png" alt="Cursed Altar" class="story-altar-img">
@@ -152,8 +158,9 @@
                         <span class="story-img-label label-cleansed">CLEANSED ALTAR</span>
                     </div>
                 </div>
-                <div class="story-slide-text" id="slide-text-3"></div>
+                <div class="story-slide-text" id="slide-text-4"></div>
             </div>
+
 
             <!-- Controls -->
             <div class="story-controls">

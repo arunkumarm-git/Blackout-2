@@ -1,4 +1,4 @@
-﻿/* Reset and Base Styles */
+/* Reset and Base Styles */
 * {
     box-sizing: border-box;
     margin: 0;
@@ -285,7 +285,21 @@ body, html {
     height: 10px;
     border: 1.5px solid rgba(255, 51, 51, 0.4);
     border-radius: 50%;
+    transition: border-color 0.15s ease-out, background-color 0.15s ease-out, box-shadow 0.15s ease-out;
 }
+
+.focus-reticle.aimed {
+    border-color: #00ff66 !important;
+    background-color: rgba(0, 255, 102, 0.35);
+    box-shadow: 0 0 8px #00ff66;
+    animation: blink-geiger 0.15s infinite alternate;
+}
+
+@keyframes blink-geiger {
+    0% { opacity: 0.4; }
+    100% { opacity: 1.0; }
+}
+
 
 /* HUD Top Left - REC status */
 .hud-top-left {
@@ -1414,6 +1428,67 @@ body.hud-glitch #hud-container {
     box-shadow: inset 0 0 0px rgba(0, 170, 255, 0);
     transition: box-shadow 0.25s ease-out;
 }
+
+#freeze-overlay::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(
+        circle at center,
+        rgba(0, 0, 0, 0) 35%,
+        rgba(0, 120, 255, 0.15) 60%,
+        rgba(100, 210, 255, 0.35) 80%,
+        rgba(215, 245, 255, 0.65) 100%
+    );
+    opacity: var(--freeze-opacity, 0);
+    transition: opacity 0.2s ease-out;
+    pointer-events: none;
+    animation: frost-shiver 2s infinite ease-in-out;
+}
+
+#freeze-overlay::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    backdrop-filter: blur(calc(var(--freeze-opacity, 0) * 1.5px)) saturate(calc(1 - var(--freeze-opacity, 0) * 0.3));
+    -webkit-backdrop-filter: blur(calc(var(--freeze-opacity, 0) * 1.5px)) saturate(calc(1 - var(--freeze-opacity, 0) * 0.3));
+    opacity: var(--freeze-opacity, 0);
+    transition: opacity 0.2s ease-out;
+    pointer-events: none;
+}
+
+@keyframes frost-shiver {
+    0%, 100% {
+        transform: scale(1);
+        filter: brightness(1);
+    }
+    50% {
+        transform: scale(1.005);
+        filter: brightness(1.06);
+    }
+}
+
+
+/* Heartbeat Red Vignette Screen Overlay */
+#heartbeat-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9;
+    box-shadow: inset 0 0 0px rgba(255, 0, 0, 0);
+    opacity: 0;
+    transition: opacity 0.05s ease-out, box-shadow 0.05s ease-out, transform 0.05s ease-out;
+}
+
 
 /* Warmth / Body Heat Bar HUD element */
 #warmth-container {
