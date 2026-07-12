@@ -1548,7 +1548,64 @@ body.hud-glitch #hud-container {
     transition: color 0.4s ease;
 }
 
+/* Difficulty Selection UI */
+.difficulty-selection {
+    margin: 20px 0 25px 0;
+    background: rgba(4, 4, 15, 0.85);
+    padding: 15px;
+    border: 1px solid rgba(255, 51, 51, 0.25);
+    border-radius: 4px;
+    text-align: center;
+}
 
+.difficulty-label {
+    display: block;
+    font-family: 'Special Elite', monospace;
+    font-size: 0.75rem;
+    color: #888899;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
 
+.difficulty-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
 
+.btn-difficulty {
+    background: linear-gradient(180deg, #11111a 0%, #05050c 100%);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #888899;
+    font-family: 'Special Elite', monospace;
+    font-size: 0.75rem;
+    padding: 8px 18px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+}
 
+.btn-difficulty:hover {
+    border-color: #ff3333;
+    color: #ff3333;
+    box-shadow: 0 0 10px rgba(255, 51, 51, 0.2);
+}
+
+.btn-difficulty.active {
+    background: linear-gradient(180deg, #330000 0%, #1a0000 100%);
+    border-color: #ff3333;
+    color: #ff3333;
+    box-shadow: 0 0 12px rgba(255, 51, 51, 0.4);
+    text-shadow: 0 0 5px rgba(255, 0, 0, 0.5);
+}
+
+.difficulty-mock {
+    font-size: 0.75rem;
+    color: #c29d38;
+    min-height: 18px;
+    margin-top: 8px;
+    letter-spacing: 0.5px;
+}

@@ -294,6 +294,37 @@ class AudioSystem {
         }
     }
 
+    playBoundaryZap() {
+        if (!this.ctx) return;
+        try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(60, now);
+            osc.frequency.exponentialRampToValueAtTime(800, now + 0.15);
+            osc.frequency.exponentialRampToValueAtTime(100, now + 0.35);
+
+            filter.type = 'peaking';
+            filter.frequency.setValueAtTime(400, now);
+            filter.Q.setValueAtTime(3.0, now);
+
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.4);
+        } catch (e) {
+            console.warn("Boundary zap synthesis error:", e);
+        }
+    }
+
     // Synthesize real-time wind howls using white noise and sweeping bandpass filter
     synthesizeWind() {
         if (!this.ctx || this.windSource) return;
@@ -715,9 +746,20 @@ const audioSystem = new AudioSystem();
 // GAME SYSTEM VARIABLES & CONSTANTS
 // ==========================================
 const MAP_SIZE = 120;
-const MAX_GHOSTS = 3;
+let MAX_GHOSTS = 3; // Mutable for difficulty levels
 const WIN_TARGET = 3; // Cleanse 3 Altars to escape
 const INITIAL_HEALTH = 100;
+
+// Difficulty System
+let selectedDifficulty = 'adult'; // 'baby', 'teen', 'adult'
+let batteryCostValue = 40.0;
+let flashCooldownDuration = 2.0;
+let batteryPassiveDrainMultiplier = 1.0;
+
+// Boundary System
+let boundaryMesh;
+let boundaryMaterial;
+const BOUNDARY_RADIUS = 66.0;
 
 // Ghost Type Constants (Reference Image Match)
 const GHOST_BRIDE = 0;      
@@ -767,13 +809,15 @@ let fireflies;
 // Collectible Battery Packs
 let batteryPacks = [];
 const BATTERY_SPAWN_COORDS = [
-    { x: -35, z: 12 }, { x: 30, z: -15 }, { x: -18, z: -40 }
+    { x: -35, z: 12 }, { x: 30, z: -15 }, { x: -18, z: -40 },
+    { x: -10, z: 35 }, { x: 25, z: 30 }
 ];
 
 // Collectible Holy Gems (Violet Crystals)
 let holyGems = [];
 const HOLY_GEM_SPAWN_COORDS = [
-    { x: -10, z: -15 }, { x: 15, z: -30 }, { x: -35, z: 30 }, { x: 35, z: -35 }
+    { x: -10, z: -15 }, { x: 15, z: -30 }, { x: -35, z: 30 }, { x: 35, z: -35 },
+    { x: -20, z: -5 }, { x: 5, z: 25 }
 ];
 
 // Particle Pool (InstancedBufferGeometry)
@@ -861,6 +905,8 @@ const interactPrompt = document.getElementById('interact-prompt');
 const btnPlay = document.getElementById('btn-play');
 const btnRetry = document.getElementById('btn-retry');
 const btnReplay = document.getElementById('btn-replay');
+const btnDeathMenu = document.getElementById('btn-death-menu');
+const btnVictoryMenu = document.getElementById('btn-victory-menu');
 const storyScreen = document.getElementById('story-screen');
 const storyTextEl = document.getElementById('story-text');
 const storyImagesEl = document.getElementById('story-images');
@@ -992,6 +1038,20 @@ function initEngine() {
     spawnHolyGems();
     spawnCursedAltars();
     initParticlePool();
+
+    // Create Low-Poly Visual Boundary Spell (Cylinder)
+    const boundaryGeo = new THREE.CylinderGeometry(BOUNDARY_RADIUS, BOUNDARY_RADIUS, 45.0, 32, 10, true);
+    boundaryMaterial = new THREE.MeshBasicMaterial({
+        color: 0x00ffcc, // magical cyan/teal glow
+        wireframe: true,
+        transparent: true,
+        opacity: 0.0, // starts invisible
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+    boundaryMesh = new THREE.Mesh(boundaryGeo, boundaryMaterial);
+    boundaryMesh.position.set(0, 15, 0); // centered at y=15
+    scene.add(boundaryMesh);
 
     window.addEventListener('resize', onWindowResize);
     setupInputControls();
@@ -1317,6 +1377,7 @@ function updateBatteryPacks(deltaTime, time) {
     const playerZ = playerGroup.position.z;
 
     batteryPacks.forEach(batt => {
+        if (!batt.active) return;
         if (batt.collected) {
             batt.respawnTimer -= deltaTime;
             if (batt.respawnTimer <= 0.0) {
@@ -1339,7 +1400,11 @@ function updateBatteryPacks(deltaTime, time) {
                 batt.collected = true;
                 batt.mesh.visible = false;
                 batt.light.intensity = 0;
-                batt.respawnTimer = 22.0;
+                
+                let respawnDuration = 22.0;
+                if (selectedDifficulty === 'baby') respawnDuration = 10.0;
+                else if (selectedDifficulty === 'adult') respawnDuration = 35.0;
+                batt.respawnTimer = respawnDuration;
 
                 batteryLevelValue = Math.min(100.0, batteryLevelValue + 40.0);
                 audioSystem.playBatteryChime();
@@ -1394,6 +1459,7 @@ function updateHolyGems(deltaTime, time) {
     const playerZ = playerGroup.position.z;
 
     holyGems.forEach(gem => {
+        if (!gem.active) return;
         if (gem.collected) {
             gem.respawnTimer -= deltaTime;
             if (gem.respawnTimer <= 0.0) {
@@ -1417,7 +1483,11 @@ function updateHolyGems(deltaTime, time) {
                 gem.collected = true;
                 gem.mesh.visible = false;
                 gem.light.intensity = 0;
-                gem.respawnTimer = 30.0; // 30s respawn
+                
+                let respawnDuration = 30.0;
+                if (selectedDifficulty === 'baby') respawnDuration = 15.0;
+                else if (selectedDifficulty === 'adult') respawnDuration = 45.0;
+                gem.respawnTimer = respawnDuration;
 
                 // Recharge the camera!
                 // 1. Reset flash cooldown immediately
@@ -1512,7 +1582,7 @@ const FEAR_CAPTIONS = {
         "I am freezing... need campfire...",
         "The cold is getting to me... I need a campfire...",
         "I'm freezing to death... where is a campfire?",
-        "this game cretor is shitty man... why is it so cold?",
+        "this game creator is shitty man... why is it so cold?",
         "My hands are numb... I need warmth...",
     ],
     // Just dissolved a ghost
@@ -1523,7 +1593,7 @@ const FEAR_CAPTIONS = {
         "I almost pissed my pant...",
         "Oh god... I almost pissed my pant...",
         "Holy shit, that was close... I almost pissed my pant...",
-        "this game cretor is shitty man... that scared the crap out of me...",
+        "this game creator is shitty man... that scared the crap out of me...",
     ],
     // Altar cleansed
     cleansed: [
@@ -1534,6 +1604,143 @@ const FEAR_CAPTIONS = {
     start: [
         "Something is very wrong here... I need to find those altars...",
     ],
+    // Boundary reached
+    boundary: [
+        "The boundary spell... I can't break through!",
+        "The forest is sealed by dark magic.",
+        "An invisible wall is blocking my way...",
+        "I need to cleanse the altars to break this seal!",
+    ],
+};
+
+const FEAR_CAPTIONS_BABY = {
+    chasing: [
+        "Aaaaah! The bad man is behind me!",
+        "Hold me, I'm scared!",
+        "Mommy, pick me up!",
+        "I want my teddy bear!",
+        "Is it going to eat my cookies?!",
+    ],
+    close: [
+        "Don't look at me, I'm a potato!",
+        "Please don't jump scare me, I'm sensitive!",
+        "Can we just be friends?",
+        "I'm closing my eyes, so you can't see me!",
+    ],
+    exhausted: [
+        "Ow, my little baby legs hurt...",
+        "Is it nap time yet?",
+        "Need... apple juice...",
+        "Huff puff, babies don't run!",
+    ],
+    lowBattery: [
+        "My camera is sleepy...",
+        "Oh no, the light-up toy is dying!",
+        "Need to change my AA batteries...",
+    ],
+    critical: [
+        "Ouchie! That hurt!",
+        "I want my pacifier...",
+        "This game is too scary for a baby!",
+    ],
+    safe: [
+        "Yay! Warm campfire fire! Comfy cozy!",
+        "Spirits go shoo, baby is here!",
+        "Safe under the blanket!",
+    ],
+    darkness: [
+        "It's past my bedtime!",
+        "I'm afraid of the dark!",
+        "Where's my night light?",
+    ],
+    freezing: [
+        "Burrr, baby is a popsicle!",
+        "I need a warm hug!",
+        "My toes are freezing off!",
+    ],
+    dissolved: [
+        "Take that! I am a big boy!",
+        "Poo-poo ghost is gone!",
+        "I didn't even cry!",
+    ],
+    cleansed: [
+        "Yay, shiny purple rock is clean!",
+        "Clean altar, clean diaper!",
+    ],
+    start: [
+        "I'm just a little baby, please go easy on me...",
+    ],
+    boundary: [
+        "Ow! The shiny blue wall bumped my nose!",
+        "Hey! No fair, a giant bubble is pushing me back!",
+        "Is this a bounce house? Boing!",
+        "I wanna go home, but the magic wall says no!",
+    ],
+};
+
+const FEAR_CAPTIONS_TEEN = {
+    chasing: [
+        "Bro, this entity is so toxic!",
+        "Why is it chasing me, is it obsessed?",
+        "Unsubscribe! UNSUBSCRIBE!",
+        "I'm literally crying and shaking rn.",
+    ],
+    close: [
+        "Ew, dynamic entry, not cool.",
+        "It has zero rizz.",
+        "Can you like, back off?",
+        "This is a major red flag.",
+    ],
+    exhausted: [
+        "Ugh, cardio is for losers.",
+        "My asthma is acting up.",
+        "I need a vape break...",
+        "Sprinting is so mid.",
+    ],
+    lowBattery: [
+        "No charge, typical.",
+        "This cheap phone battery is garbage.",
+        "Of course it's dying, my life is a joke.",
+    ],
+    critical: [
+        "Bruh, I'm on 1 HP.",
+        "This is so unfair, dev is hacking.",
+        "I'm about to rage quit.",
+    ],
+    safe: [
+        "Okay, warm campfire. Cozy vibes.",
+        "Safe zone, chill spot.",
+        "I can finally check my imaginary texts.",
+    ],
+    darkness: [
+        "Zero visibility, solid 0/10.",
+        "I can't see, is this supposed to be aesthetic?",
+        "It's pitch black, like my soul.",
+    ],
+    freezing: [
+        "It's freezing, my fingers are literally ice.",
+        "Who turned off the heater in this simulation?",
+        "I'm becoming a human ice cube.",
+    ],
+    dissolved: [
+        "Get wrecked, bozo!",
+        "Imagine being a ghost, couldn't be me.",
+        "EZ claps, next!",
+        "L + ratio + dissolved.",
+    ],
+    cleansed: [
+        "Clean altar check! #blessed",
+        "Altar cleansed, we moving up.",
+    ],
+    start: [
+        "Why did I agree to search this forest? This is so sketchy.",
+    ],
+    boundary: [
+        "Bruh, this magic fence is blocking me.",
+        "What is this, an invisible barrier? So cliché.",
+        "Literally boxed in by a glowing cylinder. Unbelievable.",
+        "Let me out! I want to speak to the forest manager!",
+    ],
 };
 
 let fearCaptionTimeout = null;
@@ -1543,7 +1750,13 @@ function triggerFearCaption(type) {
     // Global cooldown to avoid spam
     if (fearCaptionCooldown > 0) return;
 
-    const pool = FEAR_CAPTIONS[type];
+    let pool = FEAR_CAPTIONS[type];
+    if (selectedDifficulty === 'baby') {
+        pool = FEAR_CAPTIONS_BABY[type];
+    } else if (selectedDifficulty === 'teen') {
+        pool = FEAR_CAPTIONS_TEEN[type];
+    }
+
     if (!pool || pool.length === 0) return;
 
     // Pick a random line, avoid repeating
@@ -2029,14 +2242,99 @@ function spawnGhostFootprint(x, z, angle, side) {
     }
 }
 
+function getValidGhostPos(playerX, playerZ, baseDistMin, baseDistMax) {
+    let attempts = 0;
+    let x, z;
+    const maxBoundary = BOUNDARY_RADIUS - 3.0; // keep them strictly inside
+    do {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = baseDistMin + Math.random() * (baseDistMax - baseDistMin);
+        x = playerX + Math.cos(angle) * dist;
+        z = playerZ + Math.sin(angle) * dist;
+        attempts++;
+    } while (Math.sqrt(x*x + z*z) > maxBoundary && attempts < 15);
+    
+    if (attempts >= 15) {
+        // Fallback: Pick a spot around the origin (center) that is at least some distance from the player
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.random() * 30; // safely inside the 66 radius
+        x = Math.cos(angle) * dist;
+        z = Math.sin(angle) * dist;
+    }
+    return { x, z };
+}
+
+function createGhostTexture(type) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    if (type === GHOST_BRIDE) {
+        ctx.fillStyle = '#e8e8e8';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 3000; i++) {
+            ctx.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#cccccc';
+            ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+        }
+        // Tear stains / blood drops
+        ctx.fillStyle = 'rgba(150, 20, 20, 0.4)';
+        for(let i=0; i<30; i++) {
+            ctx.beginPath();
+            ctx.arc(Math.random()*256, Math.random()*256, Math.random()*15, 0, Math.PI*2);
+            ctx.fill();
+        }
+    } else if (type === GHOST_QUEEN) {
+        ctx.fillStyle = '#111118';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#441166';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 80; i++) {
+            ctx.beginPath();
+            ctx.moveTo(Math.random() * 256, Math.random() * 256);
+            ctx.lineTo(Math.random() * 256, Math.random() * 256);
+            ctx.stroke();
+        }
+        // Pale spots
+        ctx.fillStyle = 'rgba(100, 100, 150, 0.2)';
+        for(let i=0; i<40; i++) {
+            ctx.beginPath();
+            ctx.arc(Math.random()*256, Math.random()*256, Math.random()*10, 0, Math.PI*2);
+            ctx.fill();
+        }
+    } else {
+        ctx.fillStyle = '#3a2b1c'; 
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 500; i++) {
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(70, 30, 10, 0.7)' : 'rgba(20, 60, 30, 0.5)';
+            ctx.beginPath();
+            ctx.arc(Math.random() * 256, Math.random() * 256, Math.random() * 12, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+}
+
+let ghostTextures = null;
+
 function spawnGhost() {
     if (gameState !== STATE_PLAY) return;
 
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 38 + Math.random() * 22;
-    
-    const x = playerGroup.position.x + Math.cos(angle) * dist;
-    const z = playerGroup.position.z + Math.sin(angle) * dist;
+    if (!ghostTextures) {
+        ghostTextures = {
+            [GHOST_BRIDE]: createGhostTexture(GHOST_BRIDE),
+            [GHOST_QUEEN]: createGhostTexture(GHOST_QUEEN),
+            [GHOST_KEYKEEPER]: createGhostTexture(GHOST_KEYKEEPER)
+        };
+    }
+
+    const pos = getValidGhostPos(playerGroup.position.x, playerGroup.position.z, 38, 60);
+    const x = pos.x;
+    const z = pos.z;
     const y = getTerrainHeight(x, z) + 1.8;
 
     const ghostGroup = new THREE.Group();
@@ -2046,21 +2344,21 @@ function spawnGhost() {
     let bodyMat, coreMat, colorHex, lightHex, speed;
     
     if (type === GHOST_BRIDE) {
-        bodyMat = new THREE.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.52, wireframe: true });
-        coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending });
         colorHex = 0xffffff;
+        bodyMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 0.75, roughness: 0.8, emissive: 0x330000 });
+        coreMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 0.9, roughness: 0.6, emissive: 0x220000 });
         lightHex = 0xffaacc;
         speed = 2.2 + Math.random() * 0.8;
     } else if (type === GHOST_QUEEN) {
-        bodyMat = new THREE.MeshBasicMaterial({ color: 0x18181f, transparent: true, opacity: 0.75, wireframe: true });
-        coreMat = new THREE.MeshBasicMaterial({ color: 0x3b3b4a, transparent: true, opacity: 0.65 });
         colorHex = 0x22222d;
+        bodyMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 0.9, roughness: 0.2, metalness: 0.4, emissive: 0x110022 });
+        coreMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 1.0, roughness: 0.4, emissive: 0x110022 });
         lightHex = 0x6633cc;
         speed = 4.6 + Math.random() * 1.2;
     } else {
-        bodyMat = new THREE.MeshBasicMaterial({ color: 0x3d2715, transparent: true, opacity: 0.6, wireframe: true });
-        coreMat = new THREE.MeshBasicMaterial({ color: 0x0a6b73, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending });
         colorHex = 0x0f5b61;
+        bodyMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 0.85, roughness: 0.9, emissive: 0x111100 });
+        coreMat = new THREE.MeshStandardMaterial({ map: ghostTextures[type], color: colorHex, transparent: true, opacity: 1.0, roughness: 0.9, emissive: 0x111100 });
         lightHex = 0x00ccbb;
         speed = 3.6 + Math.random() * 0.9;
     }
@@ -2153,10 +2451,9 @@ function updateGhosts(deltaTime, time) {
             }
             ghost.respawnTimer -= deltaTime;
             if (ghost.respawnTimer <= 0.0) {
-                const angle = Math.random() * Math.PI * 2;
-                const dist = 38 + Math.random() * 22;
-                const x = playerX + Math.cos(angle) * dist;
-                const z = playerZ + Math.sin(angle) * dist;
+                const pos = getValidGhostPos(playerX, playerZ, 38, 60);
+                const x = pos.x;
+                const z = pos.z;
                 const y = getTerrainHeight(x, z) + 1.8;
                 ghost.mesh.position.set(x, y, z);
                 
@@ -2168,8 +2465,8 @@ function updateGhosts(deltaTime, time) {
                 ghost.deathTimer = 0.0;
                 ghost.bodyMat.color.setHex(ghost.originalColorHex);
                 ghost.light.color.setHex(ghost.originalLightHex);
-                ghost.bodyMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.52 : (ghost.type === GHOST_QUEEN) ? 0.75 : 0.6;
-                ghost.coreMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.72 : (ghost.type === GHOST_QUEEN) ? 0.65 : 0.72;
+                ghost.bodyMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.75 : (ghost.type === GHOST_QUEEN) ? 0.9 : 0.85;
+                ghost.coreMat.opacity = (ghost.type === GHOST_BRIDE) ? 0.9 : 1.0;
                 ghost.eyeMat.color.setHex((ghost.type === GHOST_QUEEN) ? 0xffffff : 0xff1122);
                 
                 // Reset AI state variables
@@ -2283,10 +2580,10 @@ function updateGhosts(deltaTime, time) {
                     const oldPos = ghost.mesh.position.clone();
                     
                     // Warp closer at a random angle
-                    const randomAngle = Math.random() * Math.PI * 2;
                     const targetDist = Math.max(5.5, dist * 0.45);
-                    const tx = playerX + Math.cos(randomAngle) * targetDist;
-                    const tz = playerZ + Math.sin(randomAngle) * targetDist;
+                    const pos = getValidGhostPos(playerX, playerZ, targetDist, targetDist + 2.0);
+                    const tx = pos.x;
+                    const tz = pos.z;
                     const ty = getTerrainHeight(tx, tz) + 1.8;
                     
                     ghost.mesh.position.set(tx, ty, tz);
@@ -2337,9 +2634,19 @@ function updateGhosts(deltaTime, time) {
                         const dirZ = dz / dist;
                         const teleportDist = Math.max(3.8, dist - 12.0); // leap closer
                         
-                        ghost.mesh.position.x = playerX - dirX * teleportDist;
-                        ghost.mesh.position.z = playerZ - dirZ * teleportDist;
-                        ghost.mesh.position.y = getTerrainHeight(ghost.mesh.position.x, ghost.mesh.position.z) + 1.8;
+                        let tx = playerX - dirX * teleportDist;
+                        let tz = playerZ - dirZ * teleportDist;
+                        
+                        const tDistFromCenter = Math.sqrt(tx*tx + tz*tz);
+                        if (tDistFromCenter > BOUNDARY_RADIUS - 3.0) {
+                            const ratio = (BOUNDARY_RADIUS - 3.0) / tDistFromCenter;
+                            tx *= ratio;
+                            tz *= ratio;
+                        }
+
+                        ghost.mesh.position.x = tx;
+                        ghost.mesh.position.z = tz;
+                        ghost.mesh.position.y = getTerrainHeight(tx, tz) + 1.8;
                         
                         spawnCaptureParticles(oldPos, 0x00ccbb);
                         spawnCaptureParticles(ghost.mesh.position.clone(), 0x00ccbb);
@@ -2464,10 +2771,9 @@ function updateGhosts(deltaTime, time) {
         ghost.mesh.scale.set(jitter, jitter, jitter);
 
         if (dist > 95) {
-            const spawnAngle = Math.random() * Math.PI * 2;
-            const spawnDist = 38 + Math.random() * 22;
-            const sx = playerX + Math.cos(spawnAngle) * spawnDist;
-            const sz = playerZ + Math.sin(spawnAngle) * spawnDist;
+            const pos = getValidGhostPos(playerX, playerZ, 38, 60);
+            const sx = pos.x;
+            const sz = pos.z;
             const sy = getTerrainHeight(sx, sz) + 1.8;
             ghost.mesh.position.set(sx, sy, sz);
             
@@ -2852,6 +3158,22 @@ function toggleNightVision() {
     audioSystem.playShutter();
 }
 
+function repelPlayer(pos) {
+    const angle = Math.atan2(pos.z, pos.x);
+    playerGroup.position.x = Math.cos(angle) * (BOUNDARY_RADIUS - 1.2);
+    playerGroup.position.z = Math.sin(angle) * (BOUNDARY_RADIUS - 1.2);
+
+    audioSystem.playBoundaryZap();
+    shakeStrength = 0.48;
+
+    if (boundaryMaterial) {
+        boundaryMaterial.opacity = 0.85;
+    }
+
+    triggerHUDAlert("BOUNDARY SPELL REPELLING YOU");
+    triggerFearCaption("boundary");
+}
+
 function updatePlayerMovement(deltaTime) {
     if (gameState !== STATE_PLAY) return;
 
@@ -2912,8 +3234,8 @@ function updatePlayerMovement(deltaTime) {
         const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
         tempPlayerPos.copy(playerGroup.position).addScaledVector(playerMoveDirection, speed * deltaTime);
         
-        const halfBox = MAP_SIZE * 0.55;
-        if (Math.abs(tempPlayerPos.x) < halfBox && Math.abs(tempPlayerPos.z) < halfBox) {
+        const tempDist = Math.sqrt(tempPlayerPos.x * tempPlayerPos.x + tempPlayerPos.z * tempPlayerPos.z);
+        if (tempDist < BOUNDARY_RADIUS) {
             // Sliding collision resolution: push player out of obstacles and allow sliding
             for (let i = 0; i < treeColliders.length; i++) {
                 const collider = treeColliders[i];
@@ -2931,7 +3253,15 @@ function updatePlayerMovement(deltaTime) {
                     tempPlayerPos.z += pushZ;
                 }
             }
-            playerGroup.position.copy(tempPlayerPos);
+            // Double check distance after sliding push
+            const slideDist = Math.sqrt(tempPlayerPos.x * tempPlayerPos.x + tempPlayerPos.z * tempPlayerPos.z);
+            if (slideDist < BOUNDARY_RADIUS) {
+                playerGroup.position.copy(tempPlayerPos);
+            } else {
+                repelPlayer(tempPlayerPos);
+            }
+        } else {
+            repelPlayer(tempPlayerPos);
         }
 
         // Head bob effect (stronger when sprinting)
@@ -2995,13 +3325,13 @@ function fireCameraFlash() {
     if (gameState !== STATE_PLAY) return;
     if (flashCooldownTimer > 0) return;
     
-    if (batteryLevelValue < 40.0) {
+    if (batteryLevelValue < batteryCostValue) {
         triggerHUDAlert("LOW BATTERY - RECHARGE NEEDED");
         return;
     }
 
-    batteryLevelValue = Math.max(0, batteryLevelValue - 40.0);
-    flashCooldownTimer = 2.0;
+    batteryLevelValue = Math.max(0, batteryLevelValue - batteryCostValue);
+    flashCooldownTimer = flashCooldownDuration;
 
     flashOverlay.style.transition = 'none';
     flashOverlay.style.opacity = '1.0';
@@ -3567,14 +3897,17 @@ function updateVictoryControls() {
         if (!isVictoryTextStreaming) {
             statsEl.classList.remove('hidden');
             btnReplay.classList.remove('hidden');
+            if (btnVictoryMenu) btnVictoryMenu.classList.remove('hidden');
         } else {
             statsEl.classList.add('hidden');
             btnReplay.classList.add('hidden');
+            if (btnVictoryMenu) btnVictoryMenu.classList.add('hidden');
         }
     } else {
         btnNext.classList.remove('hidden');
         statsEl.classList.add('hidden');
         btnReplay.classList.add('hidden');
+        if (btnVictoryMenu) btnVictoryMenu.classList.add('hidden');
     }
 }
 
@@ -3595,6 +3928,24 @@ function startGame() {
     nightVisionActive = false;
     document.body.classList.remove('night-vision');
     document.body.classList.remove('hud-glitch');
+
+    // Configure difficulty multipliers
+    if (selectedDifficulty === 'baby') {
+        MAX_GHOSTS = 2;
+        batteryCostValue = 15.0;
+        flashCooldownDuration = 1.0;
+        batteryPassiveDrainMultiplier = 0.5;
+    } else if (selectedDifficulty === 'teen') {
+        MAX_GHOSTS = 3;
+        batteryCostValue = 25.0;
+        flashCooldownDuration = 1.5;
+        batteryPassiveDrainMultiplier = 1.0;
+    } else {
+        MAX_GHOSTS = 4;
+        batteryCostValue = 40.0;
+        flashCooldownDuration = 2.0;
+        batteryPassiveDrainMultiplier = 1.8;
+    }
 
     // Reset player physics
     playerVelocityY = 0;
@@ -3644,17 +3995,20 @@ function startGame() {
     heartbeatPulse = 0.0;
     lightningTimer = 15.0 + Math.random() * 20.0;
 
-
-
     for (let i = 0; i < MAX_GHOSTS; i++) {
         spawnGhost();
     }
 
-    batteryPacks.forEach(batt => {
+    batteryPacks.forEach((batt, idx) => {
+        let active = true;
+        if (selectedDifficulty === 'teen' && idx >= 3) active = false;
+        if (selectedDifficulty === 'adult' && idx >= 2) active = false;
+
         batt.collected = false;
-        batt.mesh.visible = true;
-        batt.light.intensity = 1.2;
+        batt.mesh.visible = active;
+        batt.light.intensity = active ? 1.2 : 0;
         batt.respawnTimer = 0;
+        batt.active = active;
     });
 
     campfires.forEach(camp => {
@@ -3664,11 +4018,16 @@ function startGame() {
         camp.particles.visible = false;
     });
 
-    holyGems.forEach(gem => {
+    holyGems.forEach((gem, idx) => {
+        let active = true;
+        if (selectedDifficulty === 'teen' && idx >= 4) active = false;
+        if (selectedDifficulty === 'adult' && idx >= 3) active = false;
+
         gem.collected = false;
-        gem.mesh.visible = true;
-        gem.light.intensity = 1.4;
+        gem.mesh.visible = active;
+        gem.light.intensity = active ? 1.4 : 0;
         gem.respawnTimer = 0;
+        gem.active = active;
     });
 
     altars.forEach(altar => {
@@ -3709,6 +4068,22 @@ function animate() {
         timecodeText.textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}:${ms.toString().padStart(2, '0')}`;
 
         updatePlayerMovement(deltaTime);
+
+        // --- BOUNDARY SPELL VISUAL ANIMATION ---
+        if (boundaryMesh && boundaryMaterial) {
+            boundaryMesh.rotation.y += deltaTime * 0.15;
+            
+            // ripple effect using time
+            const pulse = 0.85 + Math.sin(time * 5.0) * 0.15;
+            
+            const pDist = Math.sqrt(playerGroup.position.x * playerGroup.position.x + playerGroup.position.z * playerGroup.position.z);
+            if (pDist > 45.0) {
+                const scale = (pDist - 45.0) / (BOUNDARY_RADIUS - 45.0);
+                boundaryMaterial.opacity = THREE.MathUtils.lerp(boundaryMaterial.opacity, Math.min(0.75, scale * 0.75) * pulse, 0.1);
+            } else {
+                boundaryMaterial.opacity = THREE.MathUtils.lerp(boundaryMaterial.opacity, 0.0, 0.1);
+            }
+        }
 
         let nearCampfire = false;
         campfires.forEach(fire => {
@@ -3761,7 +4136,7 @@ function animate() {
 
         // Flashlight battery drain (always active, campfire does NOT recharge)
         if (flashlightActive) {
-            batteryLevelValue = Math.max(0.0, batteryLevelValue - deltaTime * 1.5);
+            batteryLevelValue = Math.max(0.0, batteryLevelValue - deltaTime * 1.5 * batteryPassiveDrainMultiplier);
             if (batteryLevelValue <= 0.0) {
                 flashlightActive = false;
                 flashlight.intensity = 0;
@@ -3782,7 +4157,7 @@ function animate() {
             }
 
             const percent = Math.floor(batteryLevelValue);
-            if (percent < 40) {
+            if (percent < batteryCostValue) {
                 rechargeStatus.textContent = 'LOW BATTERY';
                 rechargeStatus.className = 'recharge-status charging';
             } else if (flashlightActive) {
@@ -3800,7 +4175,7 @@ function animate() {
         if (battPct < 20) {
             batteryLevel.classList.add('critical');
             batteryLevel.classList.remove('recharging');
-        } else if (battPct < 40) {
+        } else if (battPct < batteryCostValue) {
             batteryLevel.classList.add('recharging');
             batteryLevel.classList.remove('critical');
         } else {
@@ -3997,6 +4372,58 @@ btnReplay.addEventListener('click', () => {
     document.body.requestPointerLock();
     startGame();
 });
+
+// Difficulty select button click listeners
+const btnDifficulties = document.querySelectorAll('.btn-difficulty');
+const difficultyMockEl = document.getElementById('difficulty-mock');
+
+if (btnDifficulties && difficultyMockEl) {
+    btnDifficulties.forEach(btn => {
+        btn.addEventListener('click', () => {
+            btnDifficulties.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            selectedDifficulty = btn.getAttribute('data-diff');
+            
+            if (audioSystem.unlocked) {
+                audioSystem.playFootstep(false); // soft click sound
+            }
+
+            if (selectedDifficulty === 'baby') {
+                difficultyMockEl.textContent = "Aww, is the little baby scared of the dark? Here's some extra training wheels!";
+            } else if (selectedDifficulty === 'teen') {
+                difficultyMockEl.textContent = "Tsk, too cool for baby mode but too scared to face the real night? Fine, a moderate challenge.";
+            } else {
+                difficultyMockEl.textContent = "The dark demands respect. No hand-holding.";
+            }
+        });
+    });
+}
+
+// Menu buttons from game over and victory screens
+if (btnDeathMenu) {
+    btnDeathMenu.addEventListener('click', () => {
+        audioSystem.stopFlatline();
+        audioSystem.stopAll();
+        audioSystem.resumeAll(); // keep ambient sounds playing in main menu
+        
+        deathScreen.classList.add('hidden');
+        hudContainer.classList.add('hidden');
+        menuScreen.classList.remove('hidden');
+        gameState = STATE_MENU;
+    });
+}
+
+if (btnVictoryMenu) {
+    btnVictoryMenu.addEventListener('click', () => {
+        audioSystem.stopAll();
+        audioSystem.resumeAll(); // keep ambient sounds playing in main menu
+        
+        victoryScreen.classList.add('hidden');
+        hudContainer.classList.add('hidden');
+        menuScreen.classList.remove('hidden');
+        gameState = STATE_MENU;
+    });
+}
 
 resumeScreen.addEventListener('click', () => {
     document.body.requestPointerLock();

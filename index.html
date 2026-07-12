@@ -115,6 +115,17 @@
                 </div>
             </div>
 
+            <!-- Difficulty Selection -->
+            <div class="difficulty-selection">
+                <span class="difficulty-label">SELECT TRAINING LEVEL</span>
+                <div class="difficulty-buttons">
+                    <button class="btn-difficulty" data-diff="baby" type="button">BABY (EASY)</button>
+                    <button class="btn-difficulty" data-diff="teen" type="button">TEEN (MEDIUM)</button>
+                    <button class="btn-difficulty active" data-diff="adult" type="button">ADULT (HARD)</button>
+                </div>
+                <div id="difficulty-mock" class="difficulty-mock font-serif italic">The dark demands respect. No hand-holding.</div>
+            </div>
+
             <button id="btn-play" class="btn-horror btn-gold-outline" style="font-size: 0.9rem;">ENTER THE DARK</button>
         </div>
     </div>
@@ -288,7 +299,10 @@
             <p id="death-reason" class="death-reason">You were consumed by the entities of the Blackout forest.</p>
             <p class="stats">Spirits Captured: <span id="death-score" class="red-text font-numeric">0</span>
                 &nbsp;/&nbsp; <span id="death-altars" class="red-text font-numeric">0 / 3 Altars</span></p>
-            <button id="btn-retry" class="btn-horror">TRY AGAIN</button>
+            <div style="display: flex; justify-content: center; gap: 15px; margin-top: 15px;">
+                <button id="btn-retry" class="btn-horror" style="font-size: 1rem; padding: 10px 25px;">TRY AGAIN</button>
+                <button id="btn-death-menu" class="btn-horror btn-gold-outline" style="font-size: 1rem; padding: 10px 25px;">MAIN MENU</button>
+            </div>
         </div>
     </div>
 
@@ -326,6 +340,8 @@
                     style="font-size: 0.8rem; padding: 6px 16px; margin-left: 10px;">NEXT ▶</button>
                 <button id="btn-replay" class="btn-horror btn-gold-outline story-begin-btn hidden"
                     style="font-size: 0.9rem; padding: 8px 24px; margin-left: 10px;">PLAY AGAIN</button>
+                <button id="btn-victory-menu" class="btn-horror btn-gold-outline story-begin-btn hidden"
+                    style="font-size: 0.9rem; padding: 8px 24px; margin-left: 10px;">MAIN MENU</button>
             </div>
         </div>
     </div>
