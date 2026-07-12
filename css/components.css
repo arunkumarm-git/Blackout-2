@@ -1,0 +1,699 @@
+/* Premium Horror Buttons */
+.btn-horror {
+    background: linear-gradient(180deg, #330000 0%, #1a0000 100%);
+    border: 1px solid #ff3333;
+    color: #ff3333;
+    font-family: 'Special Elite', monospace;
+    font-size: 1.2rem;
+    padding: 12px 36px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-shadow: 0 0 5px rgba(255, 0, 0, 0.5);
+    box-shadow: 0 0 10px rgba(255, 0, 0, 0.1);
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+}
+
+.btn-horror:hover {
+    background: linear-gradient(180deg, #ff3333 0%, #990000 100%);
+    color: #ffffff;
+    box-shadow: 0 0 20px rgba(255, 0, 0, 0.4);
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+    transform: scale(1.02);
+}
+
+.btn-horror:active {
+    transform: scale(0.98);
+}
+
+
+.focus-reticle {
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid rgba(255, 51, 51, 0.4);
+    border-radius: 50%;
+    transition: border-color 0.15s ease-out, background-color 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+.focus-reticle.aimed {
+    border-color: #00ff66 !important;
+    background-color: rgba(0, 255, 102, 0.35);
+    box-shadow: 0 0 8px #00ff66;
+    animation: blink-geiger 0.15s infinite alternate;
+}
+
+@keyframes blink-geiger {
+    0% { opacity: 0.4; }
+    100% { opacity: 1.0; }
+}
+
+
+/* HUD Top Left - REC status */
+.hud-top-left {
+    position: absolute;
+    top: 40px;
+    left: 45px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.rec-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.2rem;
+    color: #ff3333;
+    font-weight: bold;
+    text-shadow: 0 0 5px rgba(255, 51, 51, 0.5);
+}
+
+.rec-dot {
+    width: 12px;
+    height: 12px;
+    background-color: #ff3333;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #ff3333;
+    animation: blink 1s steps(2, start) infinite;
+}
+
+.timecode {
+    font-size: 1.1rem;
+    color: rgba(255, 255, 255, 0.7);
+    letter-spacing: 1px;
+}
+
+/* HUD Top Right - Battery status */
+.hud-top-right {
+    position: absolute;
+    top: 40px;
+    right: 45px;
+}
+
+.battery-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.battery-label {
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.5);
+    letter-spacing: 1px;
+}
+
+.battery-body {
+    width: 50px;
+    height: 22px;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    border-radius: 2px;
+    padding: 2px;
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.battery-body::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: 4px;
+    width: 3px;
+    height: 10px;
+    background-color: rgba(255, 255, 255, 0.4);
+    border-radius: 0 1px 1px 0;
+}
+
+.battery-level {
+    height: 100%;
+    width: 100%;
+    background-color: #00ff66;
+    box-shadow: 0 0 5px rgba(0, 255, 102, 0.5);
+    transition: width 0.1s linear, background-color 0.3s ease;
+}
+
+.battery-level.recharging {
+    background-color: #ffcc00;
+    box-shadow: 0 0 5px rgba(255, 204, 0, 0.5);
+}
+
+@keyframes battery-critical-flash {
+    0% { background-color: #ff2222; box-shadow: 0 0 8px rgba(255, 34, 34, 0.7); }
+    100% { background-color: #440000; box-shadow: 0 0 1px rgba(255, 34, 34, 0.1); }
+}
+
+.battery-level.critical {
+    animation: battery-critical-flash 0.35s infinite alternate;
+}
+
+.battery-text {
+    font-size: 1rem;
+    color: rgba(255, 255, 255, 0.8);
+    width: 45px;
+    text-align: right;
+}
+
+/* HUD Bottom Left - Heart Rate & ECG Graph */
+.hud-bottom-left {
+    position: absolute;
+    bottom: 40px;
+    left: 45px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.heart-rate-monitor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.hr-heart {
+    color: #ff3333;
+    font-size: 1.4rem;
+    text-shadow: 0 0 5px #ff3333;
+    animation: heart-beat 0.8s infinite;
+}
+
+.hr-label {
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.5);
+    letter-spacing: 1px;
+}
+
+.hr-bpm {
+    color: #ff3333;
+    font-size: 1.2rem;
+    font-weight: bold;
+    text-shadow: 0 0 5px rgba(255, 51, 51, 0.5);
+}
+
+.ecg-graph {
+    width: 150px;
+    height: 35px;
+    background-color: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 51, 51, 0.15);
+    border-radius: 3px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+}
+
+.ecg-svg {
+    width: 100%;
+    height: 100%;
+}
+
+/* HUD Bottom Right - Film / Score */
+.hud-bottom-right {
+    position: absolute;
+    bottom: 40px;
+    right: 45px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.film-count {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.1rem;
+}
+
+.film-icon {
+    font-size: 1.2rem;
+}
+
+.film-label {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.9rem;
+    letter-spacing: 1px;
+}
+
+.film-value {
+    color: #ffcc00;
+    font-weight: bold;
+    font-size: 1.3rem;
+}
+
+.film-slash {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.film-total {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 1.1rem;
+}
+
+.recharge-status {
+    font-size: 0.95rem;
+    letter-spacing: 1.5px;
+    padding: 3px 10px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    font-weight: bold;
+}
+
+.recharge-status.ready {
+    color: #00ff66;
+    border: 1px solid rgba(0, 255, 102, 0.3);
+    background-color: rgba(0, 255, 102, 0.05);
+    text-shadow: 0 0 5px rgba(0, 255, 102, 0.3);
+}
+
+.recharge-status.charging {
+    color: #ff9900;
+    border: 1px solid rgba(255, 153, 0, 0.3);
+    background-color: rgba(255, 153, 0, 0.05);
+    text-shadow: 0 0 5px rgba(255, 153, 0, 0.3);
+}
+
+/* Night Vision Post-Processing Class */
+body.night-vision #canvas-container,
+body.night-vision #hud-container {
+    filter: sepia(1) hue-rotate(85deg) saturate(2.4) brightness(1.2) contrast(1.15);
+}
+
+body.night-vision .crt-overlay {
+    background: linear-gradient(
+        rgba(0, 20, 0, 0) 50%, 
+        rgba(0, 15, 0, 0.25) 50%
+    ), linear-gradient(
+        90deg,
+        rgba(0, 255, 0, 0.1),
+        rgba(0, 220, 0, 0.04),
+        rgba(0, 255, 0, 0.1)
+    );
+    background-size: 100% 4px, 6px 100%;
+}
+
+body.night-vision .vignette {
+    background: radial-gradient(
+        circle, 
+        rgba(0,35,0,0) 25%, 
+        rgba(0,25,0,0.6) 80%, 
+        rgba(0,12,0,0.96) 100%
+    );
+}
+
+/* Collectible/Battery Notification message overlay */
+#hud-alert {
+    position: absolute;
+    top: 25%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 1.5rem;
+    color: #ffcc00;
+    text-shadow: 0 0 10px rgba(255, 204, 0, 0.7);
+    letter-spacing: 3px;
+    font-weight: bold;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 12;
+    transition: opacity 0.25s ease-out, transform 0.25s ease-out;
+}
+
+#hud-alert.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+}
+
+#interact-prompt {
+    position: absolute;
+    top: 62%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 1.25rem;
+    color: #00ffcc;
+    text-shadow: 0 0 8px rgba(0, 255, 204, 0.8), 0 0 2px #000;
+    letter-spacing: 2px;
+    font-weight: bold;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 12;
+    transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+}
+
+#interact-prompt.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+}
+
+/* Radar Mini-Map HUD styling */
+.hud-bottom-center {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    z-index: 11;
+    pointer-events: none;
+}
+
+.radar-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.radar-screen {
+    width: 95px;
+    height: 95px;
+    border-radius: 50%;
+    background-color: rgba(2, 10, 2, 0.4);
+    border: 1.5px solid rgba(0, 255, 102, 0.35);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 10px rgba(0, 255, 102, 0.08);
+}
+
+.radar-sweep {
+    position: absolute;
+    width: 200%;
+    height: 200%;
+    top: -50%;
+    left: -50%;
+    background: conic-gradient(
+        from 0deg,
+        rgba(0, 255, 102, 0.25) 0deg,
+        rgba(0, 255, 102, 0) 90deg,
+        rgba(0, 255, 102, 0) 360deg
+    );
+    border-radius: 50%;
+    animation: radar-sweep-rot 3.2s linear infinite;
+    pointer-events: none;
+    transform-origin: center center;
+}
+
+@keyframes radar-sweep-rot {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.radar-grid-circle {
+    position: absolute;
+    border: 0.5px dashed rgba(0, 255, 102, 0.12);
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.circle-1 { width: 33%; height: 33%; }
+.circle-2 { width: 66%; height: 66%; }
+
+.radar-crosshair-v {
+    position: absolute;
+    width: 0.5px;
+    height: 100%;
+    background-color: rgba(0, 255, 102, 0.1);
+    left: 50%;
+    top: 0;
+    pointer-events: none;
+}
+
+.radar-crosshair-h {
+    position: absolute;
+    height: 0.5px;
+    width: 100%;
+    background-color: rgba(0, 255, 102, 0.1);
+    top: 50%;
+    left: 0;
+    pointer-events: none;
+}
+
+.radar-player-ping {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 7px solid #00ff66;
+    transform: translate(-50%, -50%) rotate(0deg);
+    filter: drop-shadow(0 0 2px #00ff66);
+    pointer-events: none;
+}
+
+.radar-label {
+    font-size: 0.72rem;
+    color: rgba(0, 255, 102, 0.55);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    text-shadow: 0 0 3px rgba(0, 255, 102, 0.25);
+}
+
+/* Radar blip indicators */
+.radar-blip {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.blip-campfire {
+    background-color: #00ff66;
+    box-shadow: 0 0 4px #00ff66;
+}
+
+.blip-battery {
+    background-color: #ffcc00;
+    box-shadow: 0 0 4px #ffcc00;
+}
+
+.blip-ghost {
+    background-color: #ff1122;
+    box-shadow: 0 0 6px #ff1122;
+    animation: blip-ghost-ping 1.5s ease-out infinite;
+}
+
+@keyframes blip-ghost-ping {
+    0% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.15; }
+}
+
+/* Fear Caption Subtitles */
+#fear-caption {
+    position: absolute;
+    bottom: 18%;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 70%;
+    text-align: center;
+    font-family: 'Special Elite', monospace;
+    font-size: 1.05rem;
+    color: #cccccc;
+    text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 1);
+    letter-spacing: 1.5px;
+    line-height: 1.6;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 13;
+    transition: opacity 0.4s ease-out;
+    padding: 8px 18px;
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 3px;
+    border-left: 2px solid rgba(255, 100, 100, 0.4);
+}
+
+#fear-caption.show {
+    opacity: 1;
+}
+
+#fear-caption.show-exhausted {
+    opacity: 1;
+    color: #ffaa44;
+    border-left-color: rgba(255, 170, 68, 0.6);
+}
+
+#fear-caption.show-critical {
+    opacity: 1;
+    color: #ff4444;
+    border-left-color: rgba(255, 68, 68, 0.7);
+    animation: fear-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes fear-pulse {
+    0%, 100% { opacity: 0.85; }
+    50% { opacity: 1; }
+}
+
+/* Stamina Bar */
+#stamina-container {
+    position: absolute;
+    top: 72px;
+    right: 30px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    font-family: 'Special Elite', monospace;
+}
+
+.stamina-label {
+    font-size: 0.65rem;
+    color: #88ccff;
+    letter-spacing: 2px;
+    opacity: 0.8;
+}
+
+.stamina-bar-bg {
+    width: 110px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(136, 204, 255, 0.2);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.stamina-bar-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #44aaff, #88ddff);
+    border-radius: 2px;
+    transition: width 0.15s ease-out, background 0.3s ease;
+}
+
+.stamina-bar-fill.low {
+    background: linear-gradient(90deg, #ff6622, #ffaa44);
+}
+
+.stamina-bar-fill.exhausted {
+    background: linear-gradient(90deg, #ff2222, #ff5544);
+    animation: stamina-flash 0.5s ease-in-out infinite;
+}
+
+@keyframes stamina-flash {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+}
+
+/* Warmth / Body Heat Bar HUD element */
+#warmth-container {
+    position: absolute;
+    top: 100px;
+    right: 30px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+    font-family: 'Special Elite', monospace;
+}
+
+.warmth-label {
+    font-size: 0.65rem;
+    color: #ff6666;
+    letter-spacing: 2px;
+    opacity: 0.8;
+}
+
+.warmth-bar-bg {
+    width: 110px;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 102, 102, 0.25);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.warmth-bar-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #ff3b30, #ff9500);
+    border-radius: 2px;
+    transition: width 0.2s ease-out, background 0.4s ease;
+}
+
+/* Icy blue color when player body temperature is dangerously low */
+.warmth-bar-fill.cold {
+    background: linear-gradient(90deg, #007aff, #00c7fc);
+    animation: warmth-cold-flicker 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes warmth-cold-flicker {
+    0% { opacity: 0.5; }
+    100% { opacity: 1.0; }
+}
+
+#warmth-text {
+    font-size: 0.72rem;
+    color: #ff6666;
+    width: 48px;
+    text-align: right;
+    letter-spacing: 0.5px;
+    transition: color 0.4s ease;
+}
+
+/* Difficulty Selection UI */
+.difficulty-selection {
+    margin: 20px 0 25px 0;
+    background: rgba(4, 4, 15, 0.85);
+    padding: 15px;
+    border: 1px solid rgba(255, 51, 51, 0.25);
+    border-radius: 4px;
+    text-align: center;
+}
+
+.difficulty-label {
+    display: block;
+    font-family: 'Special Elite', monospace;
+    font-size: 0.75rem;
+    color: #888899;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.difficulty-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.btn-difficulty {
+    background: linear-gradient(180deg, #11111a 0%, #05050c 100%);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #888899;
+    font-family: 'Special Elite', monospace;
+    font-size: 0.75rem;
+    padding: 8px 18px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+}
+
+.btn-difficulty:hover {
+    border-color: #ff3333;
+    color: #ff3333;
+    box-shadow: 0 0 10px rgba(255, 51, 51, 0.2);
+}
+
+.btn-difficulty.active {
+    background: linear-gradient(180deg, #330000 0%, #1a0000 100%);
+    border-color: #ff3333;
+    color: #ff3333;
+    box-shadow: 0 0 12px rgba(255, 51, 51, 0.4);
+    text-shadow: 0 0 5px rgba(255, 0, 0, 0.5);
+}
+
+.difficulty-mock {
+    font-size: 0.75rem;
+    color: #c29d38;
+    min-height: 18px;
+    margin-top: 8px;
+    letter-spacing: 0.5px;
+}
+

@@ -1,0 +1,384 @@
+/* CRT Scanlines Overlay */
+.crt-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%,
+            rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg,
+            rgba(255, 0, 0, 0.06),
+            rgba(0, 255, 0, 0.02),
+            rgba(0, 0, 255, 0.06));
+    background-size: 100% 4px, 6px 100%;
+    z-index: 5;
+    pointer-events: none;
+}
+
+/* Vignette Shadow Effect */
+.vignette {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle,
+            rgba(0, 0, 0, 0) 30%,
+            rgba(0, 0, 0, 0.85) 90%,
+            rgba(0, 0, 0, 0.98) 100%);
+    z-index: 6;
+    pointer-events: none;
+}
+
+/* Flash Blinding Overlay */
+#flash-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #ffffff;
+    opacity: 0;
+    z-index: 15;
+    pointer-events: none;
+    transition: opacity 0.05s ease-out;
+}
+
+/* Common UI Screen Styles */
+.ui-screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 20;
+    background-image: linear-gradient(rgba(2, 2, 8, 0.82), rgba(2, 2, 8, 0.88)), url('../assets/images/cover.png');
+    background-size: cover;
+    background-position: center;
+    transition: opacity 0.5s ease;
+}
+
+.ui-screen.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.menu-content {
+    text-align: center;
+    max-width: 600px;
+    padding: 30px;
+    border: 1px solid rgba(255, 0, 0, 0.15);
+    background: rgba(4, 4, 15, 0.9);
+    box-shadow: 0 0 30px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(255, 0, 0, 0.05);
+    border-radius: 4px;
+}
+
+/* Camera Viewfinder Overlay (HUD) */
+#hud-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+    pointer-events: none;
+    /* Let clicks pass through to lock screen */
+    transition: opacity 0.5s ease;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+#hud-container.hidden {
+    opacity: 0;
+}
+
+/* Viewfinder Corners */
+.corner {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    pointer-events: none;
+}
+
+.top-left {
+    top: 30px;
+    left: 30px;
+    border-right: none;
+    border-bottom: none;
+}
+
+.top-right {
+    top: 30px;
+    right: 30px;
+    border-left: none;
+    border-bottom: none;
+}
+
+.bottom-left {
+    bottom: 30px;
+    left: 30px;
+    border-right: none;
+    border-top: none;
+}
+
+.bottom-right {
+    bottom: 30px;
+    right: 30px;
+    border-left: none;
+    border-top: none;
+}
+
+/* Center Crosshair Bracket */
+.center-bracket {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 160px;
+    height: 160px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+}
+
+.center-bracket::before,
+.center-bracket::after {
+    content: '';
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border: 1.5px solid rgba(255, 255, 255, 0.15);
+}
+
+.center-bracket::before {
+    top: 0;
+    left: 0;
+    border-right: none;
+    border-bottom: none;
+}
+
+.center-bracket::after {
+    bottom: 0;
+    right: 0;
+    border-left: none;
+    border-top: none;
+}
+
+
+/* Jumpscare Screen Overlay */
+#jumpscare-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(0, 0, 0, 0.9);
+    transition: opacity 0.1s ease-in;
+}
+
+#jumpscare-container.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#jumpscare-ghost {
+    max-height: 90vh;
+    max-width: 90vw;
+    object-fit: contain;
+    animation: jitter-shake 0.1s infinite alternate, red-glow 0.5s infinite alternate;
+    filter: drop-shadow(0 0 30px rgba(255, 0, 0, 0.8)) contrast(1.4) brightness(1.2);
+}
+
+.jumpscare-blood-splatter {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    box-shadow: inset 0 0 100px rgba(150, 0, 0, 0.9), inset 0 0 200px rgba(0, 0, 0, 0.95);
+    pointer-events: none;
+}
+
+
+/* Radar FOV View Cone */
+.radar-view-cone {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 60px;
+    height: 60px;
+    background: radial-gradient(circle at bottom, rgba(0, 255, 102, 0.22) 0%, rgba(0, 255, 102, 0.08) 50%, rgba(0, 255, 102, 0) 75%);
+    clip-path: polygon(50% 100%, 12% 0%, 88% 0%);
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 0 2px rgba(0, 255, 102, 0.15));
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Freeze Screen Overlay Vignette */
+#freeze-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 8;
+    box-shadow: inset 0 0 0px rgba(0, 170, 255, 0);
+    transition: box-shadow 0.25s ease-out;
+}
+
+#freeze-overlay::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at center,
+            rgba(0, 0, 0, 0) 35%,
+            rgba(0, 120, 255, 0.15) 60%,
+            rgba(100, 210, 255, 0.35) 80%,
+            rgba(215, 245, 255, 0.65) 100%);
+    opacity: var(--freeze-opacity, 0);
+    transition: opacity 0.2s ease-out;
+    pointer-events: none;
+    animation: frost-shiver 2s infinite ease-in-out;
+}
+
+#freeze-overlay::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    backdrop-filter: blur(calc(var(--freeze-opacity, 0) * 1.5px)) saturate(calc(1 - var(--freeze-opacity, 0) * 0.3));
+    -webkit-backdrop-filter: blur(calc(var(--freeze-opacity, 0) * 1.5px)) saturate(calc(1 - var(--freeze-opacity, 0) * 0.3));
+    opacity: var(--freeze-opacity, 0);
+    transition: opacity 0.2s ease-out;
+    pointer-events: none;
+}
+
+@keyframes frost-shiver {
+
+    0%,
+    100% {
+        transform: scale(1);
+        filter: brightness(1);
+    }
+
+    50% {
+        transform: scale(1.005);
+        filter: brightness(1.06);
+    }
+}
+
+
+/* Heartbeat Red Vignette Screen Overlay */
+#heartbeat-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9;
+    box-shadow: inset 0 0 0px rgba(255, 0, 0, 0);
+    opacity: 0;
+    transition: opacity 0.05s ease-out, box-shadow 0.05s ease-out, transform 0.05s ease-out;
+}
+
+
+
+/* Cinematic Overlay Styles */
+#cinematic-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 9999;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+#cinematic-container.hidden {
+    display: none !important;
+}
+
+.cinematic-bar {
+    width: 100%;
+    height: 0%;
+    /* Default height, animated by GSAP/Theatre.js */
+    background-color: #000000;
+    pointer-events: auto;
+    /* Block user interaction if they click the bars */
+}
+
+#cinematic-subtitles {
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 80%;
+    text-align: center;
+    color: #ffffff;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.45rem;
+    font-weight: 300;
+    letter-spacing: 0.5px;
+    line-height: 1.5;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 12px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    /* Animated by GSAP/Theatre.js */
+    pointer-events: none;
+    z-index: 10000;
+}
+
+#cinematic-skip {
+    position: absolute;
+    bottom: 4%;
+    right: 4%;
+    color: rgba(255, 255, 255, 0.45);
+    font-family: 'Special Elite', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 1.5px;
+    background: rgba(5, 5, 10, 0.65);
+    padding: 6px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 2px;
+    opacity: 0;
+    /* Fade in when cutscene starts */
+    pointer-events: none;
+    z-index: 10001;
+    animation: skip-glow 2.2s infinite ease-in-out;
+}
+
+@keyframes skip-glow {
+
+    0%,
+    100% {
+        opacity: 0.35;
+        text-shadow: 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    50% {
+        opacity: 0.75;
+        text-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
+        border-color: rgba(255, 255, 255, 0.25);
+    }
+}
