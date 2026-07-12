@@ -92,7 +92,9 @@ body, html {
     justify-content: center;
     align-items: center;
     z-index: 20;
-    background-color: rgba(2, 2, 8, 0.95);
+    background-image: linear-gradient(rgba(2, 2, 8, 0.82), rgba(2, 2, 8, 0.88)), url('assets/images/cover.png');
+    background-size: cover;
+    background-position: center;
     transition: opacity 0.5s ease;
 }
 
