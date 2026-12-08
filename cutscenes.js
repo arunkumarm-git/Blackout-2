@@ -13,6 +13,7 @@ export class CutsceneManager {
         this.getTerrainHeight = config.getTerrainHeight;
         this.onCutsceneStart = config.onCutsceneStart;
         this.onCutsceneEnd = config.onCutsceneEnd;
+        this.isInputBlocked = config.isInputBlocked || (() => false);
 
         // UI elements
         this.container = document.getElementById('cinematic-container');
@@ -34,14 +35,24 @@ export class CutsceneManager {
         this.victorySheet = null;
         this.initTheatre();
 
-        // Keyboard handler for skipping
+        // Keyboard & click handler for skipping
+        this.activeOnComplete = null;
         this.skipHandler = (e) => {
-            if (this.isInCutscene && e.key === ' ') {
+            if (this.isInputBlocked()) return;
+            if (this.isInCutscene && (e.key === ' ' || e.key === 'Enter')) {
                 e.preventDefault();
                 this.skipActiveCutscene();
             }
         };
         window.addEventListener('keydown', this.skipHandler);
+        if (this.skipPromptEl) {
+            this.skipPromptEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!this.isInputBlocked() && this.isInCutscene) {
+                    this.skipActiveCutscene();
+                }
+            });
+        }
     }
 
     initTheatre() {
@@ -116,13 +127,14 @@ export class CutsceneManager {
         if (this.isInCutscene) return;
 
         this.isInCutscene = true;
+        this.activeOnComplete = onComplete || null;
         if (this.onCutsceneStart) this.onCutsceneStart();
 
         // Show cinematic overlay container & skip prompt
         if (this.container) this.container.classList.remove('hidden');
         if (this.skipPromptEl) {
             this.skipPromptEl.style.opacity = 1;
-            this.skipPromptEl.textContent = "PRESS [SPACE] TO SKIP";
+            this.skipPromptEl.textContent = "SKIP INTRO [SPACE]";
         }
 
         // Save original camera parent and attach to scene
@@ -136,7 +148,6 @@ export class CutsceneManager {
         const isEditorMode = params.get('editor') === 'true';
 
         if (isEditorMode && this.introSheet) {
-            console.log("Playing Intro Cutscene via Theatre.js Studio...");
             this.activeTimeline = {
                 type: 'theatre_intro',
                 stop: () => {
@@ -150,17 +161,22 @@ export class CutsceneManager {
             return;
         }
 
-        // Standard programmatic GSAP Timeline for seamless out-of-the-box flight
+        if (!window.gsap) {
+            this.completeIntro(onComplete);
+            return;
+        }
+
+        // Snappy 3.6s atmospheric drop-in directly behind the player toward the starter campfire & altar glow
         const camControl = {
-            posX: 0,
-            posY: startY + 30,
-            posZ: 40,
-            lookX: 0,
-            lookY: startY,
-            lookZ: 0,
+            posX: 4,
+            posY: startY + 9.5,
+            posZ: 12,
+            lookX: 2,
+            lookY: startY + 0.5,
+            lookZ: -12,
             barsHeight: 0,
             subOpacity: 0,
-            subText: ""
+            subText: "Cleanse the 3 purple altars to break the curse."
         };
 
         const timeline = window.gsap.timeline({
@@ -185,80 +201,18 @@ export class CutsceneManager {
             stop: () => timeline.kill()
         };
 
-        // Altar coords: (-30, -35), Campfire coords: (-25, -20)
-        const altarPos = { x: -30, y: this.getTerrainHeight(-30, -35) + 2.3, z: -35 };
-        const campPos = { x: -25, y: this.getTerrainHeight(-25, -20) + 0.5, z: -20 };
-
-        // Define the cinematic sequence
-        // 0.0s -> 1.0s: Fade in black bars and first caption
-        timeline.to(camControl, { barsHeight: 12, subOpacity: 1, duration: 1.2, ease: "power2.out" })
-            .set(camControl, { subText: "October 14, 1998. You got separated from your group in the Blackout Forest..." }, 0);
-
-        // 0.0s -> 4.5s: Glide high above starting spot
-        timeline.to(camControl, {
-            posX: -15,
-            posY: startY + 18,
-            posZ: 25,
-            lookX: -8,
-            lookY: startY,
-            lookZ: -8,
-            duration: 4.5,
-            ease: "sine.inOut"
-        }, 0);
-
-        // 4.5s -> 5.0s: Transition subtitle
-        timeline.to(camControl, { subOpacity: 0, duration: 0.5 }, 4.2)
-            .set(camControl, { subText: "Cursed altars bind the forest in an eerie purple mist..." }, 4.7)
-            .to(camControl, { subOpacity: 1, duration: 0.5 }, 4.7);
-
-        // 4.5s -> 9.0s: Sweep down past the first cursed Altar
-        timeline.to(camControl, {
-            posX: -38,
-            posY: this.getTerrainHeight(-38, -42) + 6.0,
-            posZ: -42,
-            lookX: altarPos.x,
-            lookY: altarPos.y,
-            lookZ: altarPos.z,
-            duration: 4.5,
-            ease: "sine.inOut"
-        }, 4.5);
-
-        // 9.0s -> 9.5s: Transition subtitle
-        timeline.to(camControl, { subOpacity: 0, duration: 0.5 }, 8.7)
-            .set(camControl, { subText: "Ignite campfires to ward off entities and stay warm, or freeze to death..." }, 9.2)
-            .to(camControl, { subOpacity: 1, duration: 0.5 }, 9.2);
-
-        // 9.0s -> 13.5s: Sweep low near the campfire logs
-        timeline.to(camControl, {
-            posX: -18,
-            posY: this.getTerrainHeight(-18, -12) + 4.5,
-            posZ: -12,
-            lookX: campPos.x,
-            lookY: campPos.y,
-            lookZ: campPos.z,
-            duration: 4.5,
-            ease: "sine.inOut"
-        }, 9.0);
-
-        // 13.5s -> 14.0s: Transition subtitle
-        timeline.to(camControl, { subOpacity: 0, duration: 0.5 }, 13.2)
-            .set(camControl, { subText: "Cleanse all 3 altars to break the seal and escape the dark." }, 13.7)
-            .to(camControl, { subOpacity: 1, duration: 0.5 }, 13.7);
-
-        // 13.5s -> 18.0s: Fly back into the player's head, looking forward
+        timeline.to(camControl, { barsHeight: 10, subOpacity: 1, duration: 0.7, ease: "power2.out" }, 0);
         timeline.to(camControl, {
             posX: 0,
             posY: startY,
-            posZ: 0.15,
+            posZ: 0.1,
             lookX: 0,
             lookY: startY,
-            lookZ: -15,
-            duration: 4.5,
+            lookZ: -14,
+            duration: 3.1,
             ease: "power2.inOut"
-        }, 13.5);
-
-        // 17.5s -> 19.5s: Dissolve cinematic HUD and return control
-        timeline.to(camControl, { subOpacity: 0, barsHeight: 0, duration: 1.5, ease: "power2.inOut" }, 17.5);
+        }, 0);
+        timeline.to(camControl, { subOpacity: 0, barsHeight: 0, duration: 0.6, ease: "power2.inOut" }, 2.9);
     }
 
     completeIntro(onComplete) {
@@ -271,14 +225,27 @@ export class CutsceneManager {
             this.playerGroup.add(this.camera);
         }
 
-        // Smoothly snap camera back to local (0, 0, 0) and (0, 0, 0) rotation
-        window.gsap.to(this.camera.position, { x: 0, y: 0, z: 0, duration: 0.8, ease: "power2.out" });
-        window.gsap.to(this.camera.rotation, { x: 0, y: 0, z: 0, duration: 0.8, ease: "power2.out", onComplete: () => {
+        const cb = onComplete || this.activeOnComplete;
+        this.activeOnComplete = null;
+
+        // Snap camera back to local (0, 0, 0) cleanly
+        if (!window.gsap) {
+            this.camera.position.set(0, 0, 0);
+            this.camera.rotation.set(0, 0, 0);
             this.isInCutscene = false;
             this.activeTimeline = null;
             if (this.container) this.container.classList.add('hidden');
             if (this.onCutsceneEnd) this.onCutsceneEnd();
-            if (onComplete) onComplete();
+            if (cb) cb();
+            return;
+        }
+        window.gsap.to(this.camera.position, { x: 0, y: 0, z: 0, duration: 0.35, ease: "power2.out" });
+        window.gsap.to(this.camera.rotation, { x: 0, y: 0, z: 0, duration: 0.35, ease: "power2.out", onComplete: () => {
+            this.isInCutscene = false;
+            this.activeTimeline = null;
+            if (this.container) this.container.classList.add('hidden');
+            if (this.onCutsceneEnd) this.onCutsceneEnd();
+            if (cb) cb();
         }});
     }
 
@@ -304,6 +271,11 @@ export class CutsceneManager {
         
         window.gsap.to(this.ambientLight.color, { r: 0.05, g: 0.75, b: 0.35, duration: 3.5, ease: "power1.out" });
         window.gsap.to(this.ambientLight, { intensity: 1.8, duration: 3.5, ease: "power1.out" });
+
+        if (!window.gsap) {
+            this.completeVictory(onComplete);
+            return;
+        }
 
         const camControl = {
             angle: 0.0,
@@ -418,17 +390,22 @@ export class CutsceneManager {
                 this.playerGroup.add(this.camera);
             }
 
-            window.gsap.killTweensOf(this.camera.position);
-            window.gsap.killTweensOf(this.camera.rotation);
+            if (window.gsap) {
+                window.gsap.killTweensOf(this.camera.position);
+                window.gsap.killTweensOf(this.camera.rotation);
+            }
 
             this.camera.position.set(0, 0, 0);
             this.camera.rotation.set(0, 0, 0);
 
+            const cb = this.activeOnComplete;
+            this.activeOnComplete = null;
             this.isInCutscene = false;
             this.activeTimeline = null;
             if (this.container) this.container.classList.add('hidden');
 
             if (this.onCutsceneEnd) this.onCutsceneEnd();
+            if (cb) cb();
         } else if (this.activeTimeline.type.includes('victory')) {
             // Victory cannot be skipped as it transitions immediately to slideshow
             this.completeVictory(() => {});

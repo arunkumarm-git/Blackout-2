@@ -19,20 +19,22 @@ export const STATE_VICTORY = 4;
 // Gameplay & Physics Parameters
 export const INITIAL_HEALTH = 100;
 export const WIN_TARGET = 3; // Cleanse 3 Altars to escape
-export const GHOST_CAPTURE_CAP = 5; // Max ghosts dissolved
+export const SPIRIT_DISSOLVE_BATTERY_BONUS = 30.0;
+export const SPIRIT_DISSOLVE_WARMTH_BONUS = 15.0;
+export const POST_JUMPSCARE_GRACE = 2.2; // Seconds of invulnerability after a jumpscare
 
 export const GRAVITY = 18.0;
 export const JUMP_FORCE = 7.5;
-export const WALK_SPEED = 4.2;
-export const SPRINT_SPEED = 7.8;
+export const WALK_SPEED = 4.4;
+export const SPRINT_SPEED = 8.0;
 
 export const STAMINA_MAX = 100.0;
-export const STAMINA_DRAIN_RATE = 18.0;    // depletes in ~5.5 seconds
-export const STAMINA_REGEN_RATE = 10.0;    // regens in ~10 seconds
+export const STAMINA_DRAIN_RATE = 17.0;
+export const STAMINA_REGEN_RATE = 11.0;
 export const STAMINA_EXHAUSTED_THRESHOLD = 5.0;
 
-export const WARMTH_DROP_RATE = 1.6;     // drops in ~62 seconds in the cold
-export const WARMTH_REGEN_RATE = 10.0;   // regens in 10 seconds near lit campfire
+export const WARMTH_DROP_RATE = 1.15;    // ~87 seconds baseline before hypothermia
+export const WARMTH_REGEN_RATE = 14.0;   // regens quickly near lit campfire
 
-export const PARTICLE_POOL_SIZE = 5;
+export const PARTICLE_POOL_SIZE = 6;
 export const PARTICLES_PER_SYSTEM = 45;

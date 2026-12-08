@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 
 
+const MUTE_STORAGE_KEY = 'blackout2_user_muted';
+const VOLUME_STORAGE_KEY = 'blackout2_master_volume';
+
 // ==========================================
 // AUDIO SYSTEM (Synthesized & File-based)
 // ==========================================
 class AudioSystem {
     constructor() {
         this.ctx = null;
+        this.masterGain = null;
         this.wind = null;
         this.musicAmbient = null;
         this.musicChase = null;
@@ -15,87 +19,293 @@ class AudioSystem {
         this.breath = null;
         this.laugh = null;
         this.unlocked = false;
+        this.assetsCreated = false;
         this.flatlineOsc = null;
         this.windSource = null;
+        this.windSweepTimeout = null;
         this.thunderAudio = null;
+
+        this.userMuted = this.loadUserMutePreference();
+        this.masterVolume = this.loadMasterVolumePreference();
+        this.sdkMuted = false;
+        this.adMuted = false;
+        this.muteListeners = new Set();
+    }
+
+    loadMasterVolumePreference() {
+        try {
+            const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+            if (raw === null) return 0.85;
+            const val = parseFloat(raw);
+            return Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0.85;
+        } catch (e) {
+            return 0.85;
+        }
+    }
+
+    setMasterVolume(vol) {
+        const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+        this.masterVolume = clamped;
+        try {
+            window.localStorage.setItem(VOLUME_STORAGE_KEY, clamped.toFixed(2));
+        } catch (e) {}
+        this.syncMuteState();
+    }
+
+    getMasterVolume() {
+        return this.masterVolume;
+    }
+
+    loadUserMutePreference() {
+        try {
+            return window.localStorage.getItem(MUTE_STORAGE_KEY) === 'true';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    saveUserMutePreference(muted) {
+        try {
+            window.localStorage.setItem(MUTE_STORAGE_KEY, muted ? 'true' : 'false');
+        } catch (e) {
+            // Ignore storage restrictions inside sandboxed iframes
+        }
+    }
+
+    isEffectivelyMuted() {
+        return this.sdkMuted || this.adMuted || this.userMuted;
+    }
+
+    isSdkMuted() {
+        return this.sdkMuted;
+    }
+
+    isUserMuted() {
+        return this.userMuted;
+    }
+
+    getOutputNode() {
+        return this.masterGain || (this.ctx ? this.ctx.destination : null);
+    }
+
+    onMuteChange(listener) {
+        if (typeof listener !== 'function') return () => {};
+        this.muteListeners.add(listener);
+        listener({
+            effectivelyMuted: this.isEffectivelyMuted(),
+            userMuted: this.userMuted,
+            sdkMuted: this.sdkMuted,
+            adMuted: this.adMuted
+        });
+        return () => this.muteListeners.delete(listener);
+    }
+
+    notifyMuteListeners() {
+        const snapshot = {
+            effectivelyMuted: this.isEffectivelyMuted(),
+            userMuted: this.userMuted,
+            sdkMuted: this.sdkMuted,
+            adMuted: this.adMuted
+        };
+        this.muteListeners.forEach(listener => {
+            try {
+                listener(snapshot);
+            } catch (e) {
+                console.warn("Audio mute listener error:", e);
+            }
+        });
+    }
+
+    getAllAudioElements() {
+        const list = [
+            this.wind,
+            this.musicAmbient,
+            this.musicChase,
+            this.breath,
+            this.laugh,
+            this.thunderAudio,
+            ...this.moans,
+            ...this.screams
+        ];
+        return list.filter(Boolean);
+    }
+
+    syncMuteState() {
+        const muted = this.isEffectivelyMuted();
+        const effectiveVol = muted ? 0 : this.masterVolume;
+        this.getAllAudioElements().forEach(el => {
+            el.muted = muted;
+            if (el === this.wind) el.volume = 0.45 * effectiveVol;
+            else if (el === this.laugh) el.volume = 0.48 * effectiveVol;
+            else if (el === this.thunderAudio) el.volume = 0.68 * effectiveVol;
+            else if (this.screams.includes(el)) el.volume = 0.62 * effectiveVol;
+        });
+
+        if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(effectiveVol, this.ctx.currentTime);
+        }
+
+        if (this.ctx) {
+            if (muted && this.ctx.state === 'running') {
+                this.ctx.suspend().catch(() => {});
+            } else if (!muted && this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+        }
+
+        this.notifyMuteListeners();
+    }
+
+    setSdkMuted(muted) {
+        const next = Boolean(muted);
+        if (this.sdkMuted === next) return;
+        this.sdkMuted = next;
+        this.syncMuteState();
+    }
+
+    setAdMuted(muted) {
+        const next = Boolean(muted);
+        if (this.adMuted === next) return;
+        this.adMuted = next;
+        if (next) {
+            this.stopAll();
+        }
+        this.syncMuteState();
+    }
+
+    setUserMuted(muted) {
+        const next = Boolean(muted);
+        if (this.userMuted === next) return;
+        this.userMuted = next;
+        this.saveUserMutePreference(next);
+        this.syncMuteState();
+    }
+
+    toggleUserMute() {
+        // Platform muteAudio setting overrides local user toggles per CrazyGames SDK rules
+        if (this.sdkMuted) {
+            this.notifyMuteListeners();
+            return true;
+        }
+        this.setUserMuted(!this.userMuted);
+        return this.isEffectivelyMuted();
+    }
+
+    preloadAssets() {
+        if (this.assetsCreated) return Promise.resolve();
+        this.assetsCreated = true;
+
+        const createAudio = (src, { loop = false, volume = 0.5, preload = 'auto' } = {}) => {
+            const el = new Audio();
+            el.preload = preload;
+            el.loop = loop;
+            el.volume = volume * this.masterVolume;
+            el.src = src;
+            return el;
+        };
+
+        this.wind = createAudio('assets/Sounds/wind.mp3', { loop: true, volume: 0.45 });
+        this.musicAmbient = createAudio('assets/Sounds/ambient_horror.mp3', { loop: true, volume: 0.35 });
+        this.musicChase = createAudio('assets/Sounds/chase_horror.mp3', { loop: true, volume: 0.0 });
+        this.breath = createAudio('assets/Sounds/ghostbreath.mp3', { loop: true, volume: 0.0 });
+        this.laugh = createAudio('assets/Sounds/ghost_laugh.mp3', { volume: 0.48 });
+
+        this.screams = [
+            createAudio('assets/Sounds/ghost_1.mp3', { volume: 0.62 }),
+            createAudio('assets/Sounds/ghost_2.mp3', { volume: 0.62 })
+        ];
+
+        this.moans = [];
+        for (let i = 1; i <= 5; i++) {
+            this.moans.push(createAudio(`assets/Sounds/GhostMoan0${i}.mp3`, { volume: 0.38 }));
+        }
+
+        this.thunderAudio = createAudio('assets/Sounds/thunder.mp3', { volume: 0.68 });
+        this.syncMuteState();
+
+        const critical = [this.wind, this.musicAmbient, this.thunderAudio];
+        return Promise.all(critical.map(el => new Promise((resolve) => {
+            let done = false;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                el.removeEventListener('canplaythrough', finish);
+                el.removeEventListener('loadeddata', finish);
+                el.removeEventListener('error', finish);
+                resolve();
+            };
+            if (el.readyState >= 2) {
+                finish();
+                return;
+            }
+            el.addEventListener('canplaythrough', finish, { once: true });
+            el.addEventListener('loadeddata', finish, { once: true });
+            el.addEventListener('error', finish, { once: true });
+            setTimeout(finish, 3500);
+        })));
     }
 
     init() {
-        if (this.unlocked) return;
+        if (!this.assetsCreated) {
+            this.preloadAssets();
+        }
 
-        // Initialize AudioContext for synthesized effects (shutter, hum, heartbeat, flatline, battery chime, sizzle, synthesized wind)
+        if (this.unlocked) {
+            this.syncMuteState();
+            return;
+        }
+
+        // Initialize AudioContext for synthesized effects
         try {
             this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.isEffectivelyMuted() ? 0 : this.masterVolume;
+            this.masterGain.connect(this.ctx.destination);
         } catch (e) {
             console.warn("Web Audio API not supported:", e);
         }
 
-        // Load files
-        this.wind = new Audio('assets/Sounds/wind.mp3');
-        this.wind.loop = true;
-        this.wind.volume = 0.55;
+        // Apply mute flags BEFORE starting playback so muted sessions never blip
+        this.syncMuteState();
 
-        this.musicAmbient = new Audio('assets/Sounds/ambient_horror.mp3');
-        this.musicAmbient.loop = true;
-        this.musicAmbient.volume = 0.35;
-
-        this.musicChase = new Audio('assets/Sounds/chase_horror.mp3');
-        this.musicChase.loop = true;
-        this.musicChase.volume = 0.0;
-
-        this.breath = new Audio('assets/Sounds/ghostbreath.flac');
-        this.breath.loop = true;
-        this.breath.volume = 0; // modulated by distance
-
-        this.laugh = new Audio('assets/Sounds/ghost_laugh.mp3');
-        this.laugh.volume = 0.55;
-
-        this.screams = [
-            new Audio('assets/Sounds/ghost_1.flac'),
-            new Audio('assets/Sounds/ghost_2.flac')
-        ];
-        this.screams.forEach(s => s.volume = 0.95);
-
-        for (let i = 1; i <= 5; i++) {
-            const moan = new Audio(`assets/Sounds/GhostMoan0${i}.mp3`);
-            moan.volume = 0.4;
-            this.moans.push(moan);
-        }
-
-        this.thunderAudio = new Audio('assets/Sounds/thunder.mp3');
-        this.thunderAudio.volume = 0.8;
-
-        // Attempt playback
         this.wind.play()
-            .then(() => console.log("Wind audio file loaded and playing."))
-            .catch(err => {
-                console.log("Wind file autoplay blocked or loading. Activating synthesizer fallback.");
+            .catch(() => {
                 this.synthesizeWind();
             });
 
-        this.musicAmbient.play().catch(err => console.log("Ambient music play blocked:", err));
-        this.musicChase.play().catch(err => console.log("Chase music play blocked:", err));
-        this.breath.play().catch(err => console.log("Breath play blocked:", err));
+        this.musicAmbient.play().catch(() => {});
+        this.musicChase.play().catch(() => {});
+        this.breath.play().catch(() => {});
 
         this.unlocked = true;
     }
 
-    stopAll() {
+    stopAll(suspendContext = true) {
         if (!this.unlocked) return;
         try {
-            this.wind.pause();
+            if (this.wind) this.wind.pause();
             if (this.musicAmbient) this.musicAmbient.pause();
             if (this.musicChase) this.musicChase.pause();
-            this.breath.pause();
+            if (this.breath) this.breath.pause();
             if (this.laugh) this.laugh.pause();
             if (this.thunderAudio) this.thunderAudio.pause();
+            this.screams.forEach(s => { if (s) s.pause(); });
+            this.moans.forEach(m => { if (m) m.pause(); });
+
             if (this.flatlineOsc) {
                 this.flatlineOsc.stop();
                 this.flatlineOsc = null;
             }
+            if (this.windSweepTimeout) {
+                clearTimeout(this.windSweepTimeout);
+                this.windSweepTimeout = null;
+            }
             if (this.windSource) {
                 this.windSource.stop();
                 this.windSource = null;
+            }
+            if (suspendContext && this.ctx && this.ctx.state === 'running') {
+                this.ctx.suspend().catch(() => {});
             }
         } catch (e) {
             console.log("Error pausing audio:", e);
@@ -103,29 +313,29 @@ class AudioSystem {
     }
 
     resumeAll() {
-        if (!this.unlocked) return;
-        this.wind.play().catch(e => {});
-        if (this.musicAmbient) this.musicAmbient.play().catch(e => {});
-        if (this.musicChase) this.musicChase.play().catch(e => {});
-        this.breath.play().catch(e => {});
+        if (!this.unlocked || this.adMuted) return;
+        this.syncMuteState();
+        if (this.wind) this.wind.play().catch(() => {});
+        if (this.musicAmbient) this.musicAmbient.play().catch(() => {});
+        if (this.musicChase) this.musicChase.play().catch(() => {});
+        if (this.breath) this.breath.play().catch(() => {});
     }
 
     playLaugh() {
-        if (!this.unlocked || !this.laugh) return;
+        if (!this.unlocked || !this.laugh || this.isEffectivelyMuted()) return;
         try {
             if (!this.laugh.paused) {
                 this.laugh.currentTime = 0;
             }
-            // Randomize volume and playback rate slightly for variance
-            this.laugh.volume = 0.45 + Math.random() * 0.25;
-            this.laugh.play().catch(e => {});
+            this.laugh.volume = (0.38 + Math.random() * 0.18) * this.masterVolume;
+            this.laugh.play().catch(() => {});
         } catch (e) {
             console.warn("Ghost laugh playback error:", e);
         }
     }
 
     playGeigerClick(rateScale) {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         try {
             const now = this.ctx.currentTime;
             const duration = 0.006;
@@ -146,7 +356,7 @@ class AudioSystem {
 
             osc.connect(filter);
             filter.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.getOutputNode());
             osc.start(now);
             osc.stop(now + duration);
         } catch (e) {
@@ -155,7 +365,7 @@ class AudioSystem {
     }
 
     playThunder() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         
         if (this.thunderAudio) {
             this.thunderAudio.currentTime = 0;
@@ -182,7 +392,7 @@ class AudioSystem {
             
             crackOsc.connect(crackFilter);
             crackFilter.connect(crackGain);
-            crackGain.connect(this.ctx.destination);
+            crackGain.connect(this.getOutputNode());
             
             crackOsc.start(now);
             crackOsc.stop(now + 0.4);
@@ -216,7 +426,7 @@ class AudioSystem {
             
             noiseNode.connect(rumbleFilter);
             rumbleFilter.connect(rumbleGain);
-            rumbleGain.connect(this.ctx.destination);
+            rumbleGain.connect(this.getOutputNode());
             
             noiseNode.start(now);
             noiseNode.stop(now + 4.0);
@@ -226,7 +436,7 @@ class AudioSystem {
     }
 
     playBoundaryZap() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         try {
             const now = this.ctx.currentTime;
             const osc = this.ctx.createOscillator();
@@ -247,7 +457,7 @@ class AudioSystem {
 
             osc.connect(filter);
             filter.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.getOutputNode());
 
             osc.start(now);
             osc.stop(now + 0.4);
@@ -282,7 +492,7 @@ class AudioSystem {
 
         this.windSource.connect(filter);
         filter.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
 
         this.windSource.start();
 
@@ -296,20 +506,23 @@ class AudioSystem {
             filter.frequency.setValueAtTime(filter.frequency.value || 250, now);
             filter.frequency.exponentialRampToValueAtTime(targetFreq, now + sweepDuration);
             
-            setTimeout(sweepWind, sweepDuration * 1000);
+            this.windSweepTimeout = setTimeout(sweepWind, sweepDuration * 1000);
         };
         sweepWind();
     }
 
     playScream() {
-        if (!this.unlocked) return;
+        if (!this.unlocked || this.isEffectivelyMuted()) return;
         const s = this.screams[Math.floor(Math.random() * this.screams.length)];
-        if (!s.paused) {
-            s.currentTime = 0;
+        if (s) {
+            if (!s.paused) {
+                s.currentTime = 0;
+            }
+            s.volume = 0.62 * this.masterVolume;
+            s.play().catch(() => {});
         }
-        s.play().catch(e => {});
 
-        // Dynamic horrifying Web Audio API synthesized stinger
+        // Dynamic horror Web Audio API synthesized stinger (normalized level)
         this.synthesizeJumpscareStinger();
     }
 
@@ -317,15 +530,15 @@ class AudioSystem {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
 
-        // 1. Terrifying Low-Frequency Bass Shockwave / Thump with wave distortion
+        // 1. Low-Frequency Bass Shockwave / Thump with controlled distortion
         const bassOsc = this.ctx.createOscillator();
         const bassGain = this.ctx.createGain();
         bassOsc.type = 'sine';
         bassOsc.frequency.setValueAtTime(130, now);
-        bassOsc.frequency.exponentialRampToValueAtTime(10, now + 0.8);
+        bassOsc.frequency.exponentialRampToValueAtTime(14, now + 0.7);
         
-        bassGain.gain.setValueAtTime(0.8, now);
-        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        bassGain.gain.setValueAtTime(0.45, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
 
         const makeDistortionCurve = (amount) => {
             const k = typeof amount === 'number' ? amount : 50;
@@ -344,7 +557,7 @@ class AudioSystem {
 
         bassOsc.connect(distNode);
         distNode.connect(bassGain);
-        bassGain.connect(this.ctx.destination);
+        bassGain.connect(this.getOutputNode());
         bassOsc.start(now);
         bassOsc.stop(now + 1.2);
 
@@ -371,7 +584,7 @@ class AudioSystem {
 
             osc.connect(filter);
             filter.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.getOutputNode());
 
             osc.start(now);
             osc.stop(now + 1.0);
@@ -397,31 +610,32 @@ class AudioSystem {
             targetChaseVol = 0.0;
         }
 
-        this.musicAmbient.volume = THREE.MathUtils.lerp(this.musicAmbient.volume, targetAmbientVol, deltaTime * 1.5);
-        this.musicChase.volume = THREE.MathUtils.lerp(this.musicChase.volume, targetChaseVol, deltaTime * 1.5);
+        this.musicAmbient.volume = THREE.MathUtils.lerp(this.musicAmbient.volume, targetAmbientVol * this.masterVolume, 1 - Math.exp(-1.5 * deltaTime));
+        this.musicChase.volume = THREE.MathUtils.lerp(this.musicChase.volume, targetChaseVol * this.masterVolume, 1 - Math.exp(-1.5 * deltaTime));
     }
 
     playMoan() {
-        if (!this.unlocked) return;
+        if (!this.unlocked || this.isEffectivelyMuted()) return;
         const moan = this.moans[Math.floor(Math.random() * this.moans.length)];
         if (!moan.paused) {
             moan.currentTime = 0;
         }
-        moan.volume = 0.3 + Math.random() * 0.4;
-        moan.play().catch(e => {});
+        moan.volume = (0.28 + Math.random() * 0.32) * this.masterVolume;
+        moan.play().catch(() => {});
     }
 
     adjustBreathVolume(vol, immediate = false) {
         if (!this.unlocked || !this.breath) return;
+        const target = vol * 0.65 * this.masterVolume;
         if (immediate) {
-            this.breath.volume = vol * 0.7;
+            this.breath.volume = target;
         } else {
-            this.breath.volume = THREE.MathUtils.lerp(this.breath.volume, vol * 0.7, 0.1);
+            this.breath.volume = THREE.MathUtils.lerp(this.breath.volume, target, 0.1);
         }
     }
 
     playShutter() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const duration = 0.08;
         const bufferSize = this.ctx.sampleRate * duration;
         const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -445,12 +659,12 @@ class AudioSystem {
 
         source.connect(filter);
         filter.connect(gainNode);
-        gainNode.connect(this.ctx.destination);
+        gainNode.connect(this.getOutputNode());
         source.start();
     }
 
     playCharge() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const duration = 2.0;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
@@ -463,14 +677,14 @@ class AudioSystem {
         gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
 
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         
         osc.start();
         osc.stop(this.ctx.currentTime + duration);
     }
 
     playHeartbeat(bpm) {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const time = this.ctx.currentTime;
         const intensity = THREE.MathUtils.mapLinear(bpm, 70, 160, 0.4, 0.95);
         
@@ -490,14 +704,17 @@ class AudioSystem {
         gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         
         osc.start(startTime);
         osc.stop(startTime + duration);
     }
 
     playFlatline() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
         // Stop any existing flatline first
         this.stopFlatline();
 
@@ -513,7 +730,7 @@ class AudioSystem {
         gain.gain.linearRampToValueAtTime(0.0, this.ctx.currentTime + 2.5);
 
         this.flatlineOsc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         
         this.flatlineOsc.start();
         // Auto-stop after fadeout to release resources
@@ -535,14 +752,14 @@ class AudioSystem {
     }
 
     playBatteryChime() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const now = this.ctx.currentTime;
         this.synthesizeChimeTone(now, 587.33, 0.15); // D5
         this.synthesizeChimeTone(now + 0.12, 880.00, 0.25); // A5
     }
 
     playAltarChime() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const now = this.ctx.currentTime;
         this.synthesizeChimeTone(now, 523.25, 0.2); // C5
         this.synthesizeChimeTone(now + 0.15, 659.25, 0.2); // E5
@@ -560,13 +777,13 @@ class AudioSystem {
         gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         osc.start(startTime);
         osc.stop(startTime + duration);
     }
 
     playStunSizzle() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const now = this.ctx.currentTime;
         const duration = 0.35;
         const osc = this.ctx.createOscillator();
@@ -585,7 +802,7 @@ class AudioSystem {
 
         osc.connect(filter);
         filter.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
 
         osc.start(now);
         osc.stop(now + duration);
@@ -593,7 +810,7 @@ class AudioSystem {
 
     // Synthesized running footstep sound (rhythmic low thump)
     playFootstep(isSprinting) {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const now = this.ctx.currentTime;
         const freq = isSprinting ? 90 : 70;
         const duration = isSprinting ? 0.06 : 0.08;
@@ -627,19 +844,19 @@ class AudioSystem {
 
         noiseSrc.connect(noiseFilter);
         noiseFilter.connect(noiseGain);
-        noiseGain.connect(this.ctx.destination);
+        noiseGain.connect(this.getOutputNode());
         noiseSrc.start(now);
         noiseSrc.stop(now + duration);
 
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         osc.start(now);
         osc.stop(now + duration);
     }
 
     // Exhausted heavy panting sound
     playExhaustedPant() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.isEffectivelyMuted()) return;
         const now = this.ctx.currentTime;
         const duration = 0.4;
 
@@ -665,7 +882,7 @@ class AudioSystem {
 
         src.connect(filter);
         filter.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.getOutputNode());
         src.start(now);
         src.stop(now + duration);
     }

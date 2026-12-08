@@ -23,7 +23,14 @@ export const state = {
     gameState: 0, // STATE_MENU
     isPaused: false,
     isInCutscene: false,
-    selectedDifficulty: 'adult', // 'baby', 'teen', 'adult'
+    isAdPlaying: false,
+    adblockDetected: false,
+    revivesUsedThisRun: 0,
+    selectedDifficulty: 'normal', // 'easy', 'normal', 'hard'
+    mouseSensitivity: 0.0022,
+    graphicsQuality: 'high', // 'high', 'low'
+    isTouchDevice: false,
+    postJumpscareGrace: 0.0,
     
     health: INITIAL_HEALTH,
     warmth: 100.0,
@@ -40,8 +47,18 @@ export const state = {
     ghostsCaptured: 0,
     gameTimeElapsed: 0,
 
+    // Onboarding progress (in-gameplay visual prompts)
+    onboarding: {
+        active: true,
+        moved: false,
+        flashed: false,
+        flashlightUsed: false,
+        campfireUsed: false
+    },
+
     // Controls
     keys: { w: false, a: false, s: false, d: false, shift: false, space: false },
+    touchInput: { moveX: 0, moveY: 0, sprinting: false },
     mouseLook: { yaw: 0, pitch: 0 },
 
     // Player physics
@@ -62,6 +79,7 @@ export const state = {
     altars: [],
     footprints: [],
     particleSystemPool: [],
+    glowTexture: null,
 
     // Visual feedback, timers and sound triggers
     shakeStrength: 0,
@@ -79,9 +97,11 @@ export const state = {
 
     // Difficulty config values (mutable)
     MAX_GHOSTS: 3,
-    batteryCostValue: 40.0,
-    flashCooldownDuration: 2.0,
+    batteryCostValue: 25.0,
+    flashCooldownDuration: 1.5,
     batteryPassiveDrainMultiplier: 1.0,
+    warmthDropMultiplier: 1.0,
+    ghostRespawnDuration: 8.0,
 
     // Pre-allocated reusable vectors for GC optimization
     tempVec1: new THREE.Vector3(),
@@ -106,10 +126,12 @@ export const HOLY_GEM_SPAWN_COORDS = [
     { x: -20, z: -5 }, { x: 5, z: 25 }
 ];
 
+// Index 0 is a lit starter campfire near spawn to provide immediate warmth & visual landmark
 export const CAMPFIRE_COORDS = [
-    { x: 20, z: 10 },
-    { x: -25, z: -20 },
-    { x: 0, z: -40 }
+    { x: 5, z: -9, startLit: true },
+    { x: 24, z: 14, startLit: false },
+    { x: -25, z: -20, startLit: false },
+    { x: -4, z: -42, startLit: false }
 ];
 
 export const ALTAR_COORDS = [

@@ -127,20 +127,41 @@
     }
 }
 
-/* For ultra-short height viewports, hide warning entirely and stack grid */
-@media (max-height: 580px) {
-    .critical-warning-box, .warning-box {
-        display: none !important;
+@media (max-height: 620px) {
+    .keycap-strip {
+        gap: 5px !important;
+        margin-bottom: 10px !important;
     }
-    .instructions-grid {
-        grid-template-columns: 1fr !important; /* Stack columns */
-        max-height: 120px !important;
-        overflow-y: auto !important; /* Let instructions scroll if needed */
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        padding: 5px !important;
+    .keycap-pill {
+        padding: 4px 7px !important;
+        font-size: 0.66rem !important;
     }
+    .menu-advisory-foot {
+        margin-top: 8px !important;
+        font-size: 0.64rem !important;
+    }
+    .pause-card {
+        padding: 16px 18px !important;
+    }
+    .pause-card h2 {
+        font-size: 1.6rem !important;
+    }
+    .pause-settings-grid {
+        padding: 10px 12px !important;
+        gap: 8px !important;
+    }
+}
+
+/* For ultra-short height viewports, compact title and controls */
+@media (max-height: 520px) {
     .main-title-logo {
         font-size: 2.2rem !important;
+    }
+    .main-subtitle-desc {
+        margin-bottom: 8px !important;
+    }
+    .menu-advisory-foot {
+        display: none !important;
     }
 }
 
@@ -263,6 +284,12 @@
     }
     .btn-difficulty {
         width: 100% !important;
+    }
+    .pause-setting-row {
+        grid-template-columns: 1fr 1fr !important;
+    }
+    .pause-setting-row span:last-child {
+        display: none;
     }
     
     /* Make HUD super minimal on tiny screens to avoid overlaps */

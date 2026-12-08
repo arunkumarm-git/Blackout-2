@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { state, BATTERY_SPAWN_COORDS, HOLY_GEM_SPAWN_COORDS, CAMPFIRE_COORDS, ALTAR_COORDS } from './state.js';
 import { WIN_TARGET, STATE_PLAY } from './constants.js';
 import { audioSystem } from './audio.js';
-import { getTerrainHeight } from './environment.js';
+import { getTerrainHeight, getGlowTexture } from './environment.js';
 import { triggerHUDAlert, triggerFearCaption } from './ui.js';
 import { spawnCaptureParticles } from './ghosts.js';
 
@@ -46,6 +46,20 @@ export function spawnCursedAltars() {
         altarLight.castShadow = false;
         altarGroup.add(altarLight);
 
+        // Tall vertical landmark glow sprite so altars are visible landmarks through forest fog
+        const beaconMat = new THREE.SpriteMaterial({
+            map: getGlowTexture(),
+            color: 0xbb44ff,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const beaconSprite = new THREE.Sprite(beaconMat);
+        beaconSprite.position.set(0, 4.4, 0);
+        beaconSprite.scale.set(2.4, 6.2, 1);
+        altarGroup.add(beaconSprite);
+
         const pCount = 15;
         const partGeo = new THREE.BufferGeometry();
         const positions = new Float32Array(pCount * 3);
@@ -79,6 +93,8 @@ export function spawnCursedAltars() {
         state.altars.push({
             group: altarGroup,
             light: altarLight,
+            beaconSprite: beaconSprite,
+            beaconMat: beaconMat,
             crystal: crystal,
             crystalMat: crystalMat,
             particles: particles,
@@ -150,23 +166,30 @@ export function spawnBatteryPacks() {
         cap.position.y = 0.25;
         battGroup.add(cap);
 
-        const light = new THREE.PointLight(0xffcc00, 1.2, 5, 1.5);
-        light.position.set(0, 0, 0);
-        battGroup.add(light);
+        const glowMat = new THREE.SpriteMaterial({
+            map: getGlowTexture(),
+            color: 0xffcc00,
+            transparent: true,
+            opacity: 0.75,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const glowSprite = new THREE.Sprite(glowMat);
+        glowSprite.scale.set(1.5, 1.5, 1);
+        battGroup.add(glowSprite);
 
         state.scene.add(battGroup);
 
         state.batteryPacks.push({
             mesh: battGroup,
-            light: light,
+            light: null,
+            glowSprite: glowSprite,
             x: coord.x,
             z: coord.z,
             collected: false,
             respawnTimer: 0.0,
             active: true
         });
-
-        state.treeColliders.push({ x: coord.x, z: coord.z, r: 0.4 });
     });
 }
 
@@ -181,7 +204,7 @@ export function updateBatteryPacks(deltaTime, time) {
             if (batt.respawnTimer <= 0.0) {
                 batt.collected = false;
                 batt.mesh.visible = true;
-                batt.light.intensity = 1.2;
+                if (batt.light) batt.light.intensity = 1.2;
                 batt.respawnTimer = 0.0;
             }
         } else {
@@ -195,11 +218,11 @@ export function updateBatteryPacks(deltaTime, time) {
             if (dist < 1.8) {
                 batt.collected = true;
                 batt.mesh.visible = false;
-                batt.light.intensity = 0;
+                if (batt.light) batt.light.intensity = 0;
                 
                 let respawnDuration = 22.0;
-                if (state.selectedDifficulty === 'baby') respawnDuration = 10.0;
-                else if (state.selectedDifficulty === 'adult') respawnDuration = 35.0;
+                if (state.selectedDifficulty === 'easy') respawnDuration = 12.0;
+                else if (state.selectedDifficulty === 'hard') respawnDuration = 35.0;
                 batt.respawnTimer = respawnDuration;
 
                 state.batteryLevelValue = Math.min(100.0, state.batteryLevelValue + 40.0);
@@ -222,9 +245,9 @@ export function spawnHolyGems() {
 
         const gemGeo = new THREE.OctahedronGeometry(0.22, 0);
         const gemMat = new THREE.MeshStandardMaterial({
-            color: 0xaa22ff,
-            emissive: 0x8811cc,
-            emissiveIntensity: 0.8,
+            color: 0x55eeff,
+            emissive: 0x2299cc,
+            emissiveIntensity: 0.9,
             roughness: 0.1,
             metalness: 0.9,
             flatShading: true
@@ -233,23 +256,30 @@ export function spawnHolyGems() {
         mesh.castShadow = true;
         gemGroup.add(mesh);
 
-        const light = new THREE.PointLight(0xaa22ff, 1.4, 6, 1.5);
-        light.position.set(0, 0, 0);
-        gemGroup.add(light);
+        const glowMat = new THREE.SpriteMaterial({
+            map: getGlowTexture(),
+            color: 0x55eeff,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const glowSprite = new THREE.Sprite(glowMat);
+        glowSprite.scale.set(1.6, 1.6, 1);
+        gemGroup.add(glowSprite);
 
         state.scene.add(gemGroup);
 
         state.holyGems.push({
             mesh: gemGroup,
-            light: light,
+            light: null,
+            glowSprite: glowSprite,
             x: coord.x,
             z: coord.z,
             collected: false,
             respawnTimer: 0.0,
             active: true
         });
-
-        state.treeColliders.push({ x: coord.x, z: coord.z, r: 0.4 });
     });
 }
 
@@ -264,7 +294,7 @@ export function updateHolyGems(deltaTime, time) {
             if (gem.respawnTimer <= 0.0) {
                 gem.collected = false;
                 gem.mesh.visible = true;
-                gem.light.intensity = 1.4;
+                if (gem.light) gem.light.intensity = 1.4;
                 gem.respawnTimer = 0.0;
             }
         } else {
@@ -279,18 +309,19 @@ export function updateHolyGems(deltaTime, time) {
             if (dist < 1.8) {
                 gem.collected = true;
                 gem.mesh.visible = false;
-                gem.light.intensity = 0;
+                if (gem.light) gem.light.intensity = 0;
                 
                 let respawnDuration = 30.0;
-                if (state.selectedDifficulty === 'baby') respawnDuration = 15.0;
-                else if (state.selectedDifficulty === 'adult') respawnDuration = 45.0;
+                if (state.selectedDifficulty === 'easy') respawnDuration = 16.0;
+                else if (state.selectedDifficulty === 'hard') respawnDuration = 45.0;
                 gem.respawnTimer = respawnDuration;
 
                 state.flashCooldownTimer = 0.0;
                 state.batteryLevelValue = 100.0;
+                state.warmth = Math.min(100.0, state.warmth + 20.0);
                 
                 audioSystem.playBatteryChime();
-                triggerHUDAlert("HOLY GEM COLLECTED - CAMERA & BATTERY CHARGED");
+                triggerHUDAlert("ENERGY CRYSTAL — FULL BATTERY & +20% WARMTH");
             }
         }
     });
@@ -361,21 +392,35 @@ export function spawnCampfires() {
         const firePoints = new THREE.Points(partGeo, partMat);
         campGroup.add(firePoints);
 
+        // Ember core glow
+        const emberMat = new THREE.MeshStandardMaterial({
+            color: 0x331100,
+            emissive: 0xff5500,
+            emissiveIntensity: coord.startLit ? 1.4 : 0.15,
+            roughness: 0.9
+        });
+        const emberMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), emberMat);
+        emberMesh.position.y = 0.14;
+        campGroup.add(emberMesh);
+
         state.scene.add(campGroup);
 
-        fireLight.intensity = 0;
-        firePoints.visible = false;
+        const initiallyLit = Boolean(coord.startLit);
+        fireLight.intensity = initiallyLit ? 2.5 : 0;
+        firePoints.visible = initiallyLit;
 
         state.campfires.push({
             group: campGroup,
             light: fireLight,
+            emberMat: emberMat,
             particles: firePoints,
             particlePositions: positions,
             particleVelocities: velocities,
             x: coord.x,
             z: coord.z,
-            lit: false,
-            burnTime: 0.0
+            startLit: initiallyLit,
+            lit: initiallyLit,
+            burnTime: initiallyLit ? 65.0 : 0.0
         });
 
         state.treeColliders.push({ x: coord.x, z: coord.z, r: 1.1 });
@@ -387,6 +432,7 @@ export function updateCampfireParticles(deltaTime) {
         if (!camp.lit) {
             camp.light.intensity = 0;
             camp.particles.visible = false;
+            if (camp.emberMat) camp.emberMat.emissiveIntensity = 0.15;
             return;
         }
 
@@ -396,11 +442,13 @@ export function updateCampfireParticles(deltaTime) {
             camp.burnTime = 0.0;
             camp.light.intensity = 0;
             camp.particles.visible = false;
+            if (camp.emberMat) camp.emberMat.emissiveIntensity = 0.15;
             triggerHUDAlert("CAMPFIRE HAS BURNT OUT!");
             return;
         }
 
         camp.particles.visible = true;
+        if (camp.emberMat) camp.emberMat.emissiveIntensity = 1.4;
 
         const pos = camp.particles.geometry.attributes.position.array;
         const vels = camp.particleVelocities;
@@ -441,16 +489,17 @@ export function interactWithCampfire() {
         }
     });
 
-    if (closestCamp && closestDist <= 3.5) {
+    if (closestCamp && closestDist <= 3.6) {
+        state.onboarding.campfireUsed = true;
         if (!closestCamp.lit) {
             closestCamp.lit = true;
-            closestCamp.burnTime = 40.0;
+            closestCamp.burnTime = 45.0;
             closestCamp.light.intensity = 2.5;
             closestCamp.particles.visible = true;
             audioSystem.playBatteryChime();
-            triggerHUDAlert("CAMPFIRE IGNITED - SAFE ZONE ACTIVE");
+            triggerHUDAlert("CAMPFIRE IGNITED — WARMTH & SAFE ZONE ACTIVE");
         } else {
-            closestCamp.burnTime = Math.min(60.0, closestCamp.burnTime + 20.0);
+            closestCamp.burnTime = Math.min(65.0, closestCamp.burnTime + 20.0);
             audioSystem.playBatteryChime();
             triggerHUDAlert("CAMPFIRE REFUELLED (+20s)");
         }
@@ -461,8 +510,9 @@ export function updateInteractionPrompts() {
     const interactPrompt = document.getElementById('interact-prompt');
     if (!interactPrompt) return;
 
-    if (state.gameState !== STATE_PLAY) {
+    if (state.gameState !== STATE_PLAY || state.isPaused || state.isInCutscene) {
         interactPrompt.classList.remove('show');
+        interactPrompt.classList.add('hidden');
         return;
     }
 
@@ -481,16 +531,41 @@ export function updateInteractionPrompts() {
         }
     });
 
-    if (closestCamp && closestDist <= 3.5) {
+    if (closestCamp && closestDist <= 3.6) {
+        interactPrompt.classList.remove('hidden');
         if (!closestCamp.lit) {
-            interactPrompt.textContent = "PRESS [E] TO LIGHT CAMPFIRE";
+            interactPrompt.textContent = state.isTouchDevice
+                ? "TAP [USE] TO LIGHT CAMPFIRE"
+                : "PRESS [E] TO LIGHT CAMPFIRE";
             interactPrompt.classList.add('show');
         } else {
-            interactPrompt.textContent = `CAMPFIRE ACTIVE (${Math.ceil(closestCamp.burnTime)}s) - PRESS [E] TO REFUEL`;
+            interactPrompt.textContent = state.isTouchDevice
+                ? `CAMPFIRE LIT (${Math.ceil(closestCamp.burnTime)}s) — TAP [USE] TO REFUEL`
+                : `CAMPFIRE LIT (${Math.ceil(closestCamp.burnTime)}s) — PRESS [E] TO REFUEL`;
             interactPrompt.classList.add('show');
         }
+        return;
+    }
+
+    // Check proximity to un-cleansed Cursed Altars
+    let closestAltarDist = Infinity;
+    state.altars.forEach(altar => {
+        if (altar.cleansed) return;
+        const dx = playerX - altar.x;
+        const dz = playerZ - altar.z;
+        const dist = Math.sqrt(dx*dx + dz*dz);
+        if (dist < closestAltarDist) closestAltarDist = dist;
+    });
+
+    if (closestAltarDist <= 6.5) {
+        interactPrompt.classList.remove('hidden');
+        interactPrompt.textContent = state.isTouchDevice
+            ? "AIM AT CRYSTAL & TAP [FLASH] TO CLEANSE"
+            : "AIM AT CRYSTAL & [LEFT-CLICK] FLASH TO CLEANSE";
+        interactPrompt.classList.add('show');
     } else {
         interactPrompt.classList.remove('show');
+        interactPrompt.classList.add('hidden');
     }
 }
 

@@ -8,9 +8,9 @@ import { getClosestGhostDistance } from './ghosts.js';
 export const storySlidesData = [
     { text: "October 14, 1998. During a backpacking expedition, you took a wrong turn and got separated from your group. Wandering deeper into the trees, you realized you were completely lost in the Blackout Forest." },
     { text: "Out of the thick, freezing fog, a mysterious old hermit silently approached. Before you could speak, he pressed a vintage camera and a custom viewfinder into your hands." },
-    { text: "'Cursed stone altars bind this forest,' the old man whispered. 'Aim your camera at the altar crystals and flash them to purge the seal. Banish the spirits. Flash once to <span class='green-glow'>STUN</span> them, and flash again while they are stunned to <span class='amber-glow'>DISSOLVE</span> them. <span class='orange-glow'>Ignite campfires</span> to keep yourself warm and repel the entities, or freeze to death in this cursed cold.'" },
-    { text: "'Beware the three types of entities that stalk these woods,' the hermit warned. 'The <span class='green-glow'>Bride</span> turns invisible, leaving only glowing footprints; sweep your light or check the Geiger reticle to find her. The <span class='orange-glow'>Queen</span> is aggressive and will warp directly behind you. The <span class='amber-glow'>Keykeeper</span> crawls forward even when shined on, and teleports closer if you ignore her. Keep your camera aimed; the Geiger counter will tick faster and blink green when you point at them!'" },
-    { text: "In the blink of an eye, the hermit vanished back into the mist. Only the quiet thrum of the camera remains in your hands. Cleanse the <span class='highlight'>3 cursed altars</span> and dissolve <span class='highlight'>5 spirits</span> to find your way back home." }
+    { text: "'Cursed stone altars bind this forest,' the old man whispered. 'Aim your camera at the purple altar crystals and flash them to purge the seal. Flash spirits once to <span class='green-glow'>STUN</span> them, and flash again while stunned to <span class='amber-glow'>BANISH</span> them and recharge battery. <span class='orange-glow'>Ignite campfires</span> to stay warm and repel spirits.'" },
+    { text: "'Beware the three entities stalking these woods,' the hermit warned. 'The <span class='green-glow'>Bride</span> turns invisible, leaving glowing footprints—reveal her with your flashlight. The <span class='orange-glow'>Queen</span> warps through shadows. The <span class='amber-glow'>Keykeeper</span> freezes when watched, but creeps closer if you turn your back. Follow your Geiger reticle and radar!'" },
+    { text: "In the blink of an eye, the hermit vanished back into the mist. Only the quiet thrum of the camera remains in your hands. Cleanse the <span class='highlight'>3 cursed altars</span> to break the seal and escape the dark." }
 ];
 
 export const victorySlidesData = [
@@ -51,9 +51,8 @@ export const FEAR_CAPTIONS = {
         "The flashlight is flickering... this is bad...",
     ],
     critical: [
-        "I can barely see straight... vision is blurring...",
-        "One more hit and I'm done...",
-        "I taste blood... this forest will be my grave...",
+        "My vision is blurring... one more hit and I'm done...",
+        "Everything's fading... keep moving...",
         "Stay calm... you'll make it... just stay calm...",
     ],
     safe: [
@@ -72,17 +71,17 @@ export const FEAR_CAPTIONS = {
         "I am freezing... need campfire...",
         "The cold is getting to me... I need a campfire...",
         "I'm freezing to death... where is a campfire?",
-        "this game creator is shitty man... why is it so cold?",
+        "My fingers are going numb... why is it so cold out here?",
         "My hands are numb... I need warmth...",
     ],
     dissolved: [
         "Got it! One less of those things...",
         "The light burned right through it...",
-        "That's how you die, you spectral freak...",
-        "I almost pissed my pant...",
-        "Oh god... I almost pissed my pant...",
-        "Holy shit, that was close... I almost pissed my pant...",
-        "this game creator is shitty man... that scared the crap out of me...",
+        "That's how you banish them, back into the dark...",
+        "My heart is pounding out of my chest...",
+        "That was way too close... I can barely breathe...",
+        "That nearly stopped my heart... keep moving...",
+        "That entity came out of nowhere... stay sharp...",
     ],
     cleansed: [
         "The crystal... it turned. I can feel the curse lifting...",
@@ -145,13 +144,13 @@ export const FEAR_CAPTIONS_BABY = {
         "My toes are freezing off!",
     ],
     dissolved: [
-        "Take that! I am a big boy!",
-        "Poo-poo ghost is gone!",
+        "Take that! I am a big hero!",
+        "Spooky ghost is gone!",
         "I didn't even cry!",
     ],
     cleansed: [
         "Yay, shiny purple rock is clean!",
-        "Clean altar, clean diaper!",
+        "Shiny altar, yay!",
     ],
     start: [
         "I'm just a little baby, please go easy on me...",
@@ -180,7 +179,7 @@ export const FEAR_CAPTIONS_TEEN = {
     exhausted: [
         "Ugh, cardio is for losers.",
         "My asthma is acting up.",
-        "I need a vape break...",
+        "I need a water break...",
         "Sprinting is so mid.",
     ],
     lowBattery: [
@@ -248,13 +247,7 @@ export function triggerFearCaption(type) {
     if (!fearCaptionEl) return;
     if (state.fearCaptionCooldown > 0) return;
 
-    let pool = FEAR_CAPTIONS[type];
-    if (state.selectedDifficulty === 'baby') {
-        pool = FEAR_CAPTIONS_BABY[type];
-    } else if (state.selectedDifficulty === 'teen') {
-        pool = FEAR_CAPTIONS_TEEN[type];
-    }
-
+    const pool = FEAR_CAPTIONS[type];
     if (!pool || pool.length === 0) return;
 
     let line = pool[Math.floor(Math.random() * pool.length)];
@@ -363,34 +356,109 @@ export function updateStaminaHUD() {
     }
 }
 
+// Pooled radar blips so we don't thrash DOM nodes every animation frame
+const radarBlipPool = [];
+
+function resetRadarPool() {
+    radarBlipPool.forEach(el => { el.style.display = 'none'; });
+}
+
+function getPooledBlip(index, container) {
+    if (!radarBlipPool[index]) {
+        const el = document.createElement('div');
+        container.appendChild(el);
+        radarBlipPool.push(el);
+    }
+    const el = radarBlipPool[index];
+    el.style.display = 'block';
+    return el;
+}
+
+export function updateOnboardingWidget() {
+    const panel = document.getElementById('onboarding-panel');
+    if (!panel) return;
+    if (state.gameState !== STATE_PLAY || state.isInCutscene || state.isPaused) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    const ob = state.onboarding;
+    const allDone = ob.moved && ob.flashed && ob.flashlightUsed && ob.campfireUsed;
+    if (!ob.active || allDone) {
+        panel.classList.add('hidden');
+        return;
+    }
+
+    panel.classList.remove('hidden');
+    const mark = (id, done) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('done', Boolean(done));
+    };
+    mark('ob-move', ob.moved);
+    mark('ob-flash', ob.flashed);
+    mark('ob-light', ob.flashlightUsed);
+    mark('ob-fire', ob.campfireUsed);
+}
+
 export function updateRadar(closestGhostDist) {
     if (state.gameState !== STATE_PLAY) return;
     
     const blipsContainer = document.getElementById('radar-blips');
     if (!blipsContainer) return;
-    blipsContainer.innerHTML = '';
 
     const playerX = state.playerGroup.position.x;
     const playerZ = state.playerGroup.position.z;
     const yaw = state.playerGroup.rotation.y;
     const maxRange = 55.0;
+    let blipIdx = 0;
 
-    // Draw Cursed Altars
+    // 1. Cursed Altars (always pinned to perimeter so objective direction is crystal clear)
     state.altars.forEach(altar => {
         const dx = altar.x - playerX;
         const dz = altar.z - playerZ;
-        const blipClass = altar.cleansed ? 'campfire' : 'campfire-pulsing';
-        drawRadarBlip(dx, dz, yaw, maxRange, blipClass, blipsContainer, true);
-    });
-
-    // Draw Active Batteries
-    state.batteryPacks.forEach(batt => {
-        if (!batt.collected) {
-            const dx = batt.x - playerX;
-            const dz = batt.z - playerZ;
-            drawRadarBlip(dx, dz, yaw, maxRange, 'battery', blipsContainer, true);
+        const cls = altar.cleansed ? 'radar-blip blip-altar-cleansed' : 'radar-blip blip-altar-cursed';
+        if (drawRadarBlip(dx, dz, yaw, maxRange, cls, blipsContainer, true, blipIdx)) {
+            blipIdx++;
         }
     });
+
+    // 2. Campfires (pinned to perimeter whenever warmth < 65% so freezing players find warmth!)
+    const pinCampfires = state.warmth < 65.0;
+    state.campfires.forEach(camp => {
+        const dx = camp.x - playerX;
+        const dz = camp.z - playerZ;
+        const cls = camp.lit ? 'radar-blip blip-campfire-lit' : 'radar-blip blip-campfire-unlit';
+        if (drawRadarBlip(dx, dz, yaw, maxRange, cls, blipsContainer, pinCampfires || camp.lit, blipIdx)) {
+            blipIdx++;
+        }
+    });
+
+    // 3. Active Batteries (pinned if low battery)
+    const pinBatteries = state.batteryLevelValue < 40.0;
+    state.batteryPacks.forEach(batt => {
+        if (batt.active && !batt.collected) {
+            const dx = batt.x - playerX;
+            const dz = batt.z - playerZ;
+            if (drawRadarBlip(dx, dz, yaw, maxRange, 'radar-blip blip-battery', blipsContainer, pinBatteries, blipIdx)) {
+                blipIdx++;
+            }
+        }
+    });
+
+    // 4. Active Energy Crystals (Holy Gems) within sensor range
+    state.holyGems.forEach(gem => {
+        if (gem.active && !gem.collected) {
+            const dx = gem.x - playerX;
+            const dz = gem.z - playerZ;
+            if (drawRadarBlip(dx, dz, yaw, maxRange, 'radar-blip blip-gem', blipsContainer, false, blipIdx)) {
+                blipIdx++;
+            }
+        }
+    });
+
+    for (let k = blipIdx; k < radarBlipPool.length; k++) {
+        radarBlipPool[k].style.display = 'none';
+    }
 
     // Proximity HUD glitch effect
     const hudContainer = document.getElementById('hud-container');
@@ -418,7 +486,7 @@ export function updateRadar(closestGhostDist) {
     }
 }
 
-export function drawRadarBlip(dx, dz, yaw, maxRange, type, container, clampToBorder) {
+export function drawRadarBlip(dx, dz, yaw, maxRange, className, container, clampToBorder, poolIdx = 0) {
     const sinY = Math.sin(yaw);
     const cosY = Math.cos(yaw);
     const rx =  dx * cosY + dz * sinY;
@@ -429,7 +497,7 @@ export function drawRadarBlip(dx, dz, yaw, maxRange, type, container, clampToBor
     let ryNorm = ry;
 
     if (dist > maxRange) {
-        if (!clampToBorder) return;
+        if (!clampToBorder) return false;
         rxNorm = (rx / dist) * maxRange;
         ryNorm = (ry / dist) * maxRange;
     }
@@ -437,16 +505,11 @@ export function drawRadarBlip(dx, dz, yaw, maxRange, type, container, clampToBor
     const pctX = 50 + (rxNorm / maxRange) * 44;
     const pctY = 50 + (ryNorm / maxRange) * 44;
 
-    const blip = document.createElement('div');
-    let actualType = type;
-    if (type === 'campfire-pulsing') {
-        blip.style.animation = 'blip-ghost-ping 1.2s infinite';
-        actualType = 'campfire';
-    }
-    blip.className = `radar-blip blip-${actualType}`;
+    const blip = getPooledBlip(poolIdx, container);
+    blip.className = className;
     blip.style.left = `${pctX}%`;
     blip.style.top = `${pctY}%`;
-    container.appendChild(blip);
+    return true;
 }
 
 // SLIDESHOW INTRO AND OUTRO MANAGEMENT
@@ -461,6 +524,15 @@ export function startStoryIntro() {
     if (storyScreen) storyScreen.classList.remove('hidden');
     currentSlideIndex = 0;
     showSlide(currentSlideIndex);
+}
+
+export function closeStoryIntro() {
+    isSlideTextStreaming = false;
+    clearTimeout(slideInterval);
+    const storyScreen = document.getElementById('story-screen');
+    const menuScreen = document.getElementById('menu-screen');
+    if (storyScreen) storyScreen.classList.add('hidden');
+    if (menuScreen) menuScreen.classList.remove('hidden');
 }
 
 export function showSlide(index) {
@@ -555,7 +627,11 @@ export let isVictoryTextStreaming = false;
 
 export function startVictorySlideshow() {
     state.gameState = STATE_VICTORY;
-    document.exitPointerLock();
+    if (document.pointerLockElement) {
+        try {
+            document.exitPointerLock();
+        } catch (e) {}
+    }
     const hudContainer = document.getElementById('hud-container');
     const victoryScreen = document.getElementById('victory-screen');
     const victoryTimeText = document.getElementById('victory-time');

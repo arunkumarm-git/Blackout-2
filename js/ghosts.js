@@ -2,128 +2,201 @@ import * as THREE from 'three';
 import { state } from './state.js';
 import { 
     GHOST_BRIDE, GHOST_QUEEN, GHOST_KEYKEEPER,
-    STATE_PLAY, STATE_JUMPSCARE, GHOST_CAPTURE_CAP, BOUNDARY_RADIUS,
-    PARTICLE_POOL_SIZE, PARTICLES_PER_SYSTEM
+    STATE_PLAY, STATE_JUMPSCARE, BOUNDARY_RADIUS,
+    PARTICLE_POOL_SIZE, PARTICLES_PER_SYSTEM, POST_JUMPSCARE_GRACE
 } from './constants.js';
 import { audioSystem } from './audio.js';
-import { getTerrainHeight } from './environment.js';
+import { getTerrainHeight, getGlowTexture } from './environment.js';
 import { triggerHUDAlert, triggerFearCaption, updateRadar } from './ui.js';
 
 let ghostTextures = null;
 
 // ==========================================
-// GHOST MODEL BUILDERS
+// GHOST MODEL BUILDERS (Stylized Low-Poly Horror)
 // ==========================================
+function buildReachingArm(bodyMat, side) {
+    const armPivot = new THREE.Group();
+    const upperGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.65, 5);
+    const upper = new THREE.Mesh(upperGeo, bodyMat);
+    upper.position.set(0, -0.25, -0.22);
+    upper.rotation.x = Math.PI / 3;
+    armPivot.add(upper);
+
+    const clawGeo = new THREE.ConeGeometry(0.07, 0.25, 4);
+    const claw = new THREE.Mesh(clawGeo, bodyMat);
+    claw.position.set(0, -0.45, -0.52);
+    claw.rotation.x = -Math.PI / 2;
+    armPivot.add(claw);
+
+    armPivot.position.set(side * 0.42, 0.58, 0);
+    return armPivot;
+}
+
 export function createBrideMesh(bodyMat, coreMat) {
     const group = new THREE.Group();
-    
-    // Gown
-    const gownGeo = new THREE.ConeGeometry(0.55, 2.3, 6, 1, true);
+    const rig = new THREE.Group();
+    group.add(rig);
+
+    // Tattered layered bridal gown
+    const gownGeo = new THREE.ConeGeometry(0.58, 2.15, 7, 1, true);
     const gown = new THREE.Mesh(gownGeo, bodyMat);
-    gown.position.y = -0.3;
-    group.add(gown);
+    gown.position.y = -0.35;
+    rig.add(gown);
 
-    // Head
-    const headGeo = new THREE.SphereGeometry(0.35, 5, 5);
+    // Upper torso
+    const torsoGeo = new THREE.CylinderGeometry(0.24, 0.34, 0.72, 6);
+    const torso = new THREE.Mesh(torsoGeo, coreMat);
+    torso.position.y = 0.48;
+    rig.add(torso);
+
+    // Jagged dress strips
+    const stripGeo = new THREE.ConeGeometry(0.14, 0.85, 4);
+    for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const strip = new THREE.Mesh(stripGeo, bodyMat);
+        strip.position.set(Math.cos(a) * 0.42, -1.25, Math.sin(a) * 0.42);
+        strip.rotation.x = Math.PI;
+        rig.add(strip);
+    }
+
+    // Head (slightly tilted)
+    const headGeo = new THREE.IcosahedronGeometry(0.32, 1);
     const head = new THREE.Mesh(headGeo, coreMat);
-    head.position.y = 0.95;
-    group.add(head);
+    head.position.y = 1.05;
+    head.rotation.z = 0.14;
+    rig.add(head);
 
-    // Veil
-    const veilGeo = new THREE.ConeGeometry(0.48, 1.4, 5, 1, true);
-    const veilMat = new THREE.MeshBasicMaterial({
-        color: 0xdddddd,
+    // Flowing semi-transparent veil
+    const veilGeo = new THREE.ConeGeometry(0.46, 1.55, 6, 1, true);
+    const veilMat = new THREE.MeshStandardMaterial({
+        color: 0xeaeaea,
+        emissive: 0x222233,
         transparent: true,
-        opacity: 0.35,
-        side: THREE.DoubleSide
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        flatShading: true
     });
     const veil = new THREE.Mesh(veilGeo, veilMat);
-    veil.position.set(0, 0.45, 0.05);
-    group.add(veil);
+    veil.position.set(0, 0.55, 0.08);
+    rig.add(veil);
 
-    // Rose crown
-    const flowerMat = new THREE.MeshBasicMaterial({ color: 0xff3377 });
-    const flowerGeo = new THREE.SphereGeometry(0.06, 4, 4);
+    // Withered crimson rose crown
+    const flowerMat = new THREE.MeshBasicMaterial({ color: 0xff2255 });
+    const flowerGeo = new THREE.DodecahedronGeometry(0.065, 0);
     for (let i = 0; i < 7; i++) {
         const angle = (i / 7) * Math.PI * 2;
         const rose = new THREE.Mesh(flowerGeo, flowerMat);
-        rose.position.set(Math.cos(angle) * 0.25, 1.12, Math.sin(angle) * 0.25);
-        group.add(rose);
+        rose.position.set(Math.cos(angle) * 0.25, 1.24, Math.sin(angle) * 0.25);
+        rig.add(rose);
     }
 
+    const leftArm = buildReachingArm(coreMat, -1);
+    const rightArm = buildReachingArm(coreMat, 1);
+    rig.add(leftArm, rightArm);
+
+    group.userData.animParts = { rig, leftArm, rightArm, head };
     return group;
 }
 
 export function createQueenMesh(bodyMat, coreMat) {
     const group = new THREE.Group();
+    const rig = new THREE.Group();
+    group.add(rig);
 
-    // Robe
-    const robeGeo = new THREE.CylinderGeometry(0.18, 0.65, 2.4, 5, 1, true);
+    // Tall imposing cloak & jagged flared base
+    const robeGeo = new THREE.CylinderGeometry(0.22, 0.72, 2.55, 6, 1, true);
     const robe = new THREE.Mesh(robeGeo, bodyMat);
-    robe.position.y = -0.35;
-    group.add(robe);
+    robe.position.y = -0.25;
+    rig.add(robe);
+
+    // Spiked shoulder pauldrons
+    const pauldronGeo = new THREE.ConeGeometry(0.22, 0.55, 4);
+    const pL = new THREE.Mesh(pauldronGeo, coreMat);
+    pL.position.set(-0.42, 0.75, 0);
+    pL.rotation.z = 0.65;
+    const pR = new THREE.Mesh(pauldronGeo, coreMat);
+    pR.position.set(0.42, 0.75, 0);
+    pR.rotation.z = -0.65;
+    rig.add(pL, pR);
 
     // Head
-    const headGeo = new THREE.SphereGeometry(0.35, 5, 5);
-    const head = new THREE.Mesh(headGeo, bodyMat);
-    head.position.y = 0.95;
-    group.add(head);
+    const headGeo = new THREE.IcosahedronGeometry(0.34, 1);
+    const head = new THREE.Mesh(headGeo, coreMat);
+    head.position.y = 1.1;
+    rig.add(head);
 
-    // Sleeves
-    const sleeveGeo = new THREE.CylinderGeometry(0.08, 0.35, 1.3, 4);
-    
-    const sleeveL = new THREE.Mesh(sleeveGeo, bodyMat);
-    sleeveL.position.set(-0.55, 0.35, 0);
-    sleeveL.rotation.z = Math.PI / 4.2;
-    sleeveL.rotation.y = -Math.PI / 6;
-    group.add(sleeveL);
-
-    const sleeveR = new THREE.Mesh(sleeveGeo, bodyMat);
-    sleeveR.position.set(0.55, 0.35, 0);
-    sleeveR.rotation.z = -Math.PI / 4.2;
-    sleeveR.rotation.y = Math.PI / 6;
-    group.add(sleeveR);
-
-    // Spiky Halo Crown
-    const spikeGeo = new THREE.ConeGeometry(0.03, 0.45, 4);
-    const spikeMat = new THREE.MeshBasicMaterial({ color: 0x44444f });
+    // Obsidian Horned Halo Crown
+    const spikeGeo = new THREE.ConeGeometry(0.045, 0.58, 4);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0x3b1e59, emissive: 0x441188, flatShading: true });
     for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2;
         const spike = new THREE.Mesh(spikeGeo, spikeMat);
-        spike.position.set(Math.cos(angle) * 0.25, 1.05, Math.sin(angle) * 0.25);
+        spike.position.set(Math.cos(angle) * 0.27, 1.32, Math.sin(angle) * 0.27);
         spike.rotation.z = -angle + Math.PI / 2;
-        spike.rotation.x = Math.PI / 5;
-        group.add(spike);
+        spike.rotation.x = Math.PI / 6;
+        rig.add(spike);
     }
 
+    // Orbiting shadow shards
+    const shardRing = new THREE.Group();
+    const shardGeo = new THREE.OctahedronGeometry(0.11, 0);
+    for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const shard = new THREE.Mesh(shardGeo, spikeMat);
+        shard.position.set(Math.cos(a) * 0.75, -0.1, Math.sin(a) * 0.75);
+        shardRing.add(shard);
+    }
+    rig.add(shardRing);
+
+    const leftArm = buildReachingArm(bodyMat, -1);
+    const rightArm = buildReachingArm(bodyMat, 1);
+    rig.add(leftArm, rightArm);
+
+    group.userData.animParts = { rig, leftArm, rightArm, head, shardRing };
     return group;
 }
 
 export function createKeykeeperMesh(bodyMat, coreMat) {
     const group = new THREE.Group();
+    const rig = new THREE.Group();
+    group.add(rig);
 
-    // Gown
-    const gownGeo = new THREE.CylinderGeometry(0.16, 0.52, 2.2, 5, 1, true);
+    // Tattered hooded cloak
+    const gownGeo = new THREE.CylinderGeometry(0.2, 0.56, 2.1, 6, 1, true);
     const gown = new THREE.Mesh(gownGeo, bodyMat);
-    gown.position.y = -0.3;
-    group.add(gown);
+    gown.position.y = -0.35;
+    rig.add(gown);
 
-    // Head
-    const headGeo = new THREE.SphereGeometry(0.35, 5, 5);
+    // Hunched hood + pale skull mask
+    const hoodGeo = new THREE.ConeGeometry(0.42, 0.75, 5);
+    const hood = new THREE.Mesh(hoodGeo, bodyMat);
+    hood.position.set(0, 1.0, 0.05);
+    hood.rotation.x = -0.25;
+    rig.add(hood);
+
+    const headGeo = new THREE.IcosahedronGeometry(0.3, 1);
     const head = new THREE.Mesh(headGeo, coreMat);
-    head.position.y = 0.95;
-    group.add(head);
+    head.position.set(0, 0.92, -0.08);
+    rig.add(head);
 
-    // Waist keys
-    const keyMat = new THREE.MeshBasicMaterial({ color: 0x666677 });
-    const keyGeo = new THREE.BoxGeometry(0.04, 0.24, 0.04);
-    for (let i = 0; i < 3; i++) {
+    // Waist keys & iron ring
+    const keyRingGroup = new THREE.Group();
+    const keyMat = new THREE.MeshStandardMaterial({ color: 0x8f9aaa, emissive: 0x114444, metalness: 0.75, roughness: 0.35 });
+    const keyGeo = new THREE.BoxGeometry(0.045, 0.28, 0.045);
+    for (let i = 0; i < 4; i++) {
         const key = new THREE.Mesh(keyGeo, keyMat);
-        key.position.set(-0.2 + i * 0.08, -0.22, -0.26);
-        key.rotation.z = (Math.random() - 0.5) * 0.45;
-        group.add(key);
+        key.position.set(-0.2 + i * 0.12, 0, 0);
+        key.rotation.z = (i - 1.5) * 0.15;
+        keyRingGroup.add(key);
     }
+    keyRingGroup.position.set(0.15, -0.1, -0.38);
+    rig.add(keyRingGroup);
 
+    const leftArm = buildReachingArm(coreMat, -1);
+    const rightArm = buildReachingArm(coreMat, 1);
+    rig.add(leftArm, rightArm);
+
+    group.userData.animParts = { rig, leftArm, rightArm, head, keyRingGroup };
     return group;
 }
 
@@ -232,25 +305,46 @@ export function spawnGhost() {
     }
     ghostGroup.add(ghostMesh);
 
-    const eyeGeo = new THREE.SphereGeometry(0.065, 4, 4);
+    const eyeGeo = new THREE.SphereGeometry(0.065, 6, 6);
     const eyeMat = new THREE.MeshBasicMaterial({ color: (type === GHOST_QUEEN) ? 0xffffff : 0xff1122 });
     
     const eyeLeft = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeLeft.position.set(-0.16, 0.95, -0.32);
+    eyeLeft.position.set(-0.14, 1.02, -0.31);
     ghostGroup.add(eyeLeft);
 
     const eyeRight = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeRight.position.set(0.16, 0.95, -0.32);
+    eyeRight.position.set(0.14, 1.02, -0.31);
     ghostGroup.add(eyeRight);
 
-    const gLight = new THREE.PointLight(lightHex, 1.4, 12, 1.5);
-    gLight.position.set(0, 0.5, 0);
-    ghostGroup.add(gLight);
+    // Lightweight additive spirit aura sprite (avoids extra shader PointLights on Chromebooks)
+    const auraMat = new THREE.SpriteMaterial({
+        map: getGlowTexture(),
+        color: lightHex,
+        transparent: true,
+        opacity: 0.48,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    });
+    const auraSprite = new THREE.Sprite(auraMat);
+    auraSprite.position.set(0, 0.4, 0);
+    auraSprite.scale.set(2.8, 3.8, 1);
+    ghostGroup.add(auraSprite);
+
+    // Minimal light proxy object for unified color/intensity updates
+    const gLight = (state.graphicsQuality === 'high')
+        ? new THREE.PointLight(lightHex, 1.1, 10, 1.6)
+        : { color: new THREE.Color(lightHex), intensity: 1.1, isVirtual: true };
+    if (!gLight.isVirtual) {
+        gLight.position.set(0, 0.5, 0);
+        ghostGroup.add(gLight);
+    }
 
     state.scene.add(ghostGroup);
 
     state.ghosts.push({
         mesh: ghostGroup,
+        animParts: ghostMesh.userData.animParts || null,
+        auraMat: auraMat,
         bodyMat: bodyMat,
         coreMat: coreMat,
         eyeMat: eyeMat,
@@ -261,13 +355,14 @@ export function spawnGhost() {
         angleOffset: Math.random() * Math.PI * 2,
         stunTimer: 0.0,
         deathTimer: 0.0,
+        respawnTimer: 0.0,
         originalColorHex: colorHex,
         originalLightHex: lightHex,
         invisible: false,
         invisibilityTimer: (type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0,
         lastFootprintTime: 0.0,
         footprintSide: 0,
-        warpTimer: (type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0,
+        warpTimer: (type === GHOST_QUEEN) ? (5.0 + Math.random() * 4.0) : 0.0,
         turnAwayTimer: 0.0
     });
 }
@@ -360,9 +455,6 @@ export function updateGhosts(deltaTime, time) {
         const ghost = state.ghosts[i];
         
         if (ghost.state === 'dead') {
-            if (state.ghostsCaptured >= GHOST_CAPTURE_CAP) {
-                continue;
-            }
             ghost.respawnTimer -= deltaTime;
             if (ghost.respawnTimer <= 0.0) {
                 const pos = getValidGhostPos(playerX, playerZ, 38, 60);
@@ -374,7 +466,8 @@ export function updateGhosts(deltaTime, time) {
                 ghost.state = 'drifting';
                 ghost.mesh.scale.set(1, 1, 1);
                 ghost.mesh.visible = true;
-                ghost.light.intensity = 1.4;
+                ghost.light.intensity = 1.1;
+                if (ghost.auraMat) ghost.auraMat.color.setHex(ghost.originalLightHex);
                 ghost.stunTimer = 0.0;
                 ghost.deathTimer = 0.0;
                 ghost.bodyMat.color.setHex(ghost.originalColorHex);
@@ -387,7 +480,7 @@ export function updateGhosts(deltaTime, time) {
                 ghost.invisibilityTimer = (ghost.type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0;
                 ghost.lastFootprintTime = 0.0;
                 ghost.footprintSide = 0;
-                ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0;
+                ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (5.0 + Math.random() * 4.0) : 0.0;
                 ghost.turnAwayTimer = 0.0;
             }
             continue;
@@ -401,7 +494,7 @@ export function updateGhosts(deltaTime, time) {
             
             if (ghost.deathTimer >= 0.4) {
                 ghost.state = 'dead';
-                ghost.respawnTimer = 3.5;
+                ghost.respawnTimer = state.ghostRespawnDuration || 8.0;
                 ghost.mesh.visible = false;
                 ghost.light.intensity = 0;
             }
@@ -475,16 +568,16 @@ export function updateGhosts(deltaTime, time) {
             ghost.invisible = false;
         }
 
-        // 2. Ghost Queen: Teleport/Warp-chase
+        // 2. Ghost Queen: Teleport/Warp-chase (capped >= 9.5 units so it remains fair)
         if (ghost.type === GHOST_QUEEN && ghost.state === 'chasing' && ghost.state !== 'stunned' && ghost.state !== 'dying') {
             ghost.warpTimer -= deltaTime;
             if (ghost.warpTimer <= 0.0) {
-                ghost.warpTimer = 5.0 + Math.random() * 5.0; // reset
+                ghost.warpTimer = 5.5 + Math.random() * 4.5;
                 
-                if (dist > 8.0 && dist < 35.0) {
+                if (dist > 12.0 && dist < 35.0) {
                     const oldPos = ghost.mesh.position.clone();
-                    const targetDist = Math.max(5.5, dist * 0.45);
-                    const pos = getValidGhostPos(playerX, playerZ, targetDist, targetDist + 2.0);
+                    const targetDist = Math.max(9.5, dist * 0.52);
+                    const pos = getValidGhostPos(playerX, playerZ, targetDist, targetDist + 2.5);
                     const tx = pos.x;
                     const tz = pos.z;
                     const ty = getTerrainHeight(tx, tz) + 1.8;
@@ -495,13 +588,13 @@ export function updateGhosts(deltaTime, time) {
                     spawnCaptureParticles(ghost.mesh.position.clone(), 0x6633cc);
                     
                     audioSystem.playLaugh();
-                    state.shakeStrength = 0.45;
-                    triggerHUDAlert("ENTITY WARPED!");
+                    state.shakeStrength = 0.35;
+                    triggerHUDAlert("SHADOW QUEEN WARPED NEARBY!");
                 }
             }
         }
 
-        // 3. Ghost Keykeeper: Weeping Angel crawl and turn-away teleport
+        // 3. Ghost Keykeeper: Freeze/hunch when watched, ambush closer if ignored
         let isLookingAtKeykeeper = false;
         if (ghost.type === GHOST_KEYKEEPER && ghost.state !== 'stunned' && ghost.state !== 'dying') {
             state.camera.getWorldDirection(state.tempViewDir);
@@ -510,30 +603,31 @@ export function updateGhosts(deltaTime, time) {
 
             state.tempVec1.set(-dx, 0, -dz).normalize();
             const dot = state.tempViewDir.dot(state.tempVec1);
+            const fadeAlpha = 1 - Math.exp(-8.0 * deltaTime);
 
             if (dot > 0.42) {
                 isLookingAtKeykeeper = true;
-                currentSpeed = ghost.speed * 0.15;
+                currentSpeed = ghost.speed * 0.14;
                 
-                ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.12, 0.1);
-                ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.18, 0.1);
-                ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 0.1, 0.1);
+                ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.2, fadeAlpha);
+                ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.28, fadeAlpha);
+                ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 0.15, fadeAlpha);
                 
                 ghost.turnAwayTimer = 0.0;
             } else {
-                ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.6, 0.1);
-                ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.72, 0.1);
-                ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 1.4, 0.1);
+                ghost.bodyMat.opacity = THREE.MathUtils.lerp(ghost.bodyMat.opacity, 0.8, fadeAlpha);
+                ghost.coreMat.opacity = THREE.MathUtils.lerp(ghost.coreMat.opacity, 0.9, fadeAlpha);
+                ghost.light.intensity = THREE.MathUtils.lerp(ghost.light.intensity, 1.1, fadeAlpha);
                 
                 if (ghost.state === 'chasing') {
                     ghost.turnAwayTimer += deltaTime;
-                    if (ghost.turnAwayTimer >= 4.0) {
+                    if (ghost.turnAwayTimer >= 4.2) {
                         ghost.turnAwayTimer = 0.0;
                         
                         const oldPos = ghost.mesh.position.clone();
-                        const dirX = dx / dist;
-                        const dirZ = dz / dist;
-                        const teleportDist = Math.max(3.8, dist - 12.0);
+                        const dirX = dx / (dist || 1);
+                        const dirZ = dz / (dist || 1);
+                        const teleportDist = Math.max(7.5, dist - 10.0);
                         
                         let tx = playerX - dirX * teleportDist;
                         let tz = playerZ - dirZ * teleportDist;
@@ -656,17 +750,49 @@ export function updateGhosts(deltaTime, time) {
                 ghost.mesh.position.x += dirX * currentSpeed * deltaTime;
                 ghost.mesh.position.z += dirZ * currentSpeed * deltaTime;
             }
+
+            // Tree / rock obstacle collision avoidance so ghosts steer around solid obstacles
+            for (let c = 0; c < state.treeColliders.length; c++) {
+                const col = state.treeColliders[c];
+                const cdx = ghost.mesh.position.x - col.x;
+                const cdz = ghost.mesh.position.z - col.z;
+                const cDistSq = cdx * cdx + cdz * cdz;
+                const minDist = col.r + 0.55;
+                if (cDistSq < minDist * minDist && cDistSq > 0.0001) {
+                    const cDist = Math.sqrt(cDistSq);
+                    ghost.mesh.position.x = col.x + (cdx / cDist) * minDist;
+                    ghost.mesh.position.z = col.z + (cdz / cDist) * minDist;
+                }
+            }
         }
 
         // Face player
         const angle = Math.atan2(dx, dz);
         ghost.mesh.rotation.y = angle + Math.PI;
 
+        // Skeletal / eerie limb & posture animations
+        if (ghost.animParts) {
+            const parts = ghost.animParts;
+            const swing = Math.sin(time * 4.5 + ghost.angleOffset);
+            if (parts.leftArm) parts.leftArm.rotation.x = -0.3 + swing * 0.22;
+            if (parts.rightArm) parts.rightArm.rotation.x = -0.3 - swing * 0.22;
+            if (parts.rig) {
+                parts.rig.rotation.x = isLookingAtKeykeeper ? 0.35 : (ghost.state === 'chasing' ? 0.16 : 0.04);
+                parts.rig.rotation.z = Math.sin(time * 2.2 + ghost.angleOffset) * 0.06;
+            }
+            if (parts.shardRing) {
+                parts.shardRing.rotation.y += deltaTime * 2.6;
+            }
+            if (parts.keyRingGroup) {
+                parts.keyRingGroup.rotation.z = Math.sin(time * 6.0 + ghost.angleOffset) * 0.25;
+            }
+        }
+
         // Bobbing vertical height
         const terrainY = getTerrainHeight(ghost.mesh.position.x, ghost.mesh.position.z);
         ghost.mesh.position.y = terrainY + 1.8 + Math.sin(time * 3.5 + ghost.angleOffset) * 0.35;
         
-        const jitter = 1.0 + Math.sin(time * 15 + ghost.angleOffset) * 0.06;
+        const jitter = 1.0 + Math.sin(time * 15 + ghost.angleOffset) * 0.05;
         ghost.mesh.scale.set(jitter, jitter, jitter);
 
         if (dist > 95) {
@@ -678,7 +804,7 @@ export function updateGhosts(deltaTime, time) {
             
             ghost.state = 'drifting';
             ghost.mesh.scale.set(1, 1, 1);
-            ghost.light.intensity = 1.4;
+            ghost.light.intensity = 1.1;
             ghost.bodyMat.color.setHex(ghost.originalColorHex);
             ghost.light.color.setHex(ghost.originalLightHex);
             ghost.eyeMat.color.setHex((ghost.type === GHOST_QUEEN) ? 0xffffff : 0xff1122);
@@ -687,13 +813,13 @@ export function updateGhosts(deltaTime, time) {
             ghost.invisibilityTimer = (ghost.type === GHOST_BRIDE) ? (3.0 + Math.random() * 5.0) : 0.0;
             ghost.lastFootprintTime = 0.0;
             ghost.footprintSide = 0;
-            ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (4.0 + Math.random() * 4.0) : 0.0;
+            ghost.warpTimer = (ghost.type === GHOST_QUEEN) ? (5.0 + Math.random() * 4.0) : 0.0;
             ghost.turnAwayTimer = 0.0;
             continue;
         }
 
         // Jumpscare
-        if (dist < 2.8 && state.gameState === STATE_PLAY) {
+        if (dist < 2.65 && state.gameState === STATE_PLAY && state.postJumpscareGrace <= 0 && !state.isVictorySequence) {
             triggerJumpscare(ghost);
         }
     }
@@ -745,7 +871,8 @@ export function updateHeartRate(closestGhostDist, deltaTime) {
         state.heartRateBPM = 72;
         audioSystem.adjustBreathVolume(0, true);
     } else {
-        state.heartRateBPM = Math.floor(THREE.MathUtils.lerp(state.heartRateBPM, targetBPM, 0.08));
+        const bpmAlpha = 1 - Math.exp(-4.5 * deltaTime);
+        state.heartRateBPM = Math.floor(THREE.MathUtils.lerp(state.heartRateBPM, targetBPM, bpmAlpha));
         if (state.heartRateBPM > 90) {
             const threatScale = (state.heartRateBPM - 72) / 93;
             audioSystem.adjustBreathVolume(threatScale);
@@ -845,31 +972,60 @@ export function animateECGGraph(deltaTime) {
 }
 
 export function triggerJumpscare(attackingGhost) {
-    if (state.isInCutscene) return;
+    if (state.isInCutscene || state.postJumpscareGrace > 0 || state.isVictorySequence) return;
     state.gameState = STATE_JUMPSCARE;
-    state.shakeStrength = 1.2;
+    state.postJumpscareGrace = POST_JUMPSCARE_GRACE;
+    state.shakeStrength = 1.35;
+
+    // Step 1: Brief 3D ghost lunge straight into the camera view before impact flash
+    const camPos = new THREE.Vector3();
+    const camDir = new THREE.Vector3();
+    state.camera.getWorldPosition(camPos);
+    state.camera.getWorldDirection(camDir);
+    attackingGhost.mesh.visible = true;
+    attackingGhost.mesh.position.copy(camPos).addScaledVector(camDir, 1.35);
+    attackingGhost.mesh.position.y -= 0.45;
+    attackingGhost.mesh.lookAt(camPos);
+    attackingGhost.eyeMat.color.setHex(0xff0000);
+
+    audioSystem.playScream();
 
     const jumpscareContainer = document.getElementById('jumpscare-container');
-    if (jumpscareContainer) jumpscareContainer.classList.remove('hidden');
-    audioSystem.playScream();
+
+    setTimeout(() => {
+        if (state.gameState !== STATE_JUMPSCARE) return;
+        if (jumpscareContainer) jumpscareContainer.classList.remove('hidden');
+    }, 180);
 
     setTimeout(() => {
         if (jumpscareContainer) jumpscareContainer.classList.add('hidden');
+        if (state.gameState !== STATE_JUMPSCARE) return;
+
         state.health -= 50;
         
         if (state.health <= 0) {
             if (state.triggerDeath) state.triggerDeath();
         } else {
-            const angle = Math.random() * Math.PI * 2;
-            const teleDist = 45;
-            attackingGhost.mesh.position.x = state.playerGroup.position.x + Math.cos(angle) * teleDist;
-            attackingGhost.mesh.position.z = state.playerGroup.position.z + Math.sin(angle) * teleDist;
-            attackingGhost.state = 'drifting';
-            attackingGhost.eyeMat.color.setHex(0xff1122);
+            // Relocate attacking ghost AND push away any other ghosts within 26u to prevent unfair chain jumpscares
+            const px = state.playerGroup.position.x;
+            const pz = state.playerGroup.position.z;
+            state.ghosts.forEach(g => {
+                if (g.state === 'dead' || g.state === 'dying') return;
+                const d = Math.hypot(g.mesh.position.x - px, g.mesh.position.z - pz);
+                if (g === attackingGhost || d < 26) {
+                    const pos = getValidGhostPos(px, pz, 36, 52);
+                    g.mesh.position.x = pos.x;
+                    g.mesh.position.z = pos.z;
+                    g.mesh.position.y = getTerrainHeight(pos.x, pos.z) + 1.8;
+                    g.state = 'drifting';
+                    g.eyeMat.color.setHex((g.type === GHOST_QUEEN) ? 0xffffff : 0xff1122);
+                }
+            });
             
             state.gameState = STATE_PLAY;
+            state.clock.getDelta();
         }
-    }, 1200);
+    }, 1150);
 }
 
 export function getClosestGhostDistance() {

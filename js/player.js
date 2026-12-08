@@ -3,32 +3,45 @@ import { state } from './state.js';
 import { 
     WALK_SPEED, SPRINT_SPEED, JUMP_FORCE, GRAVITY, BOUNDARY_RADIUS,
     STAMINA_MAX, STAMINA_DRAIN_RATE, STAMINA_REGEN_RATE, STAMINA_EXHAUSTED_THRESHOLD,
-    STATE_PLAY, WIN_TARGET
+    STATE_PLAY, WIN_TARGET, SPIRIT_DISSOLVE_BATTERY_BONUS, SPIRIT_DISSOLVE_WARMTH_BONUS
 } from './constants.js';
 import { audioSystem } from './audio.js';
+import { reportGameplayStart, reportGameplayStop } from './crazygames.js';
 import { getTerrainHeight } from './environment.js';
 import { triggerHUDAlert, triggerFearCaption } from './ui.js';
 import { spawnCaptureParticles } from './ghosts.js';
 
 export function setupInputControls() {
     window.addEventListener('keydown', (e) => {
+        if (state.isAdPlaying) return;
+        const code = e.code;
+        if (code === 'KeyM') {
+            audioSystem.toggleUserMute();
+            return;
+        }
+        if (code === 'KeyP' && state.gameState === STATE_PLAY && !state.isInCutscene) {
+            if (document.pointerLockElement === document.body) {
+                document.exitPointerLock();
+            } else if (state.toggleTouchPause) {
+                state.toggleTouchPause();
+            }
+            return;
+        }
         if (state.isInCutscene) return;
-        const k = e.key.toLowerCase();
-        if (k === 'w' || k === 'arrowup') state.keys.w = true;
-        if (k === 'a' || k === 'arrowleft') state.keys.a = true;
-        if (k === 's' || k === 'arrowdown') state.keys.s = true;
-        if (k === 'd' || k === 'arrowright') state.keys.d = true;
-        if (k === 'shift') state.keys.shift = true;
-        if (k === ' ') { e.preventDefault(); state.keys.space = true; }
+        if (code === 'KeyW' || code === 'ArrowUp') state.keys.w = true;
+        if (code === 'KeyA' || code === 'ArrowLeft') state.keys.a = true;
+        if (code === 'KeyS' || code === 'ArrowDown') state.keys.s = true;
+        if (code === 'KeyD' || code === 'ArrowRight') state.keys.d = true;
+        if (code === 'ShiftLeft' || code === 'ShiftRight') state.keys.shift = true;
+        if (code === 'Space') { e.preventDefault(); state.keys.space = true; }
 
-        if (k === 'tab') {
-            e.preventDefault();
+        if (code === 'KeyN' || code === 'KeyV') {
             toggleNightVision();
         }
-        if (k === 'f') {
+        if (code === 'KeyF') {
             toggleFlashlight();
         }
-        if (k === 'e') {
+        if (code === 'KeyE') {
             if (state.interactWithCampfire) {
                 state.interactWithCampfire();
             }
@@ -36,29 +49,41 @@ export function setupInputControls() {
     });
 
     window.addEventListener('keyup', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'w' || k === 'arrowup') state.keys.w = false;
-        if (k === 'a' || k === 'arrowleft') state.keys.a = false;
-        if (k === 's' || k === 'arrowdown') state.keys.s = false;
-        if (k === 'd' || k === 'arrowright') state.keys.d = false;
-        if (k === 'shift') state.keys.shift = false;
-        if (k === ' ') state.keys.space = false;
+        const code = e.code;
+        if (code === 'KeyW' || code === 'ArrowUp') state.keys.w = false;
+        if (code === 'KeyA' || code === 'ArrowLeft') state.keys.a = false;
+        if (code === 'KeyS' || code === 'ArrowDown') state.keys.s = false;
+        if (code === 'KeyD' || code === 'ArrowRight') state.keys.d = false;
+        if (code === 'ShiftLeft' || code === 'ShiftRight') state.keys.shift = false;
+        if (code === 'Space') state.keys.space = false;
     });
 
     document.addEventListener('pointerlockchange', () => {
         const resumeScreen = document.getElementById('resume-screen');
+        const resumeTitle = document.getElementById('resume-title');
+        const resumeDesc = document.getElementById('resume-desc');
         if (document.pointerLockElement === document.body) {
+            if (state.isAdPlaying) {
+                document.exitPointerLock();
+                return;
+            }
             if (resumeScreen) resumeScreen.classList.add('hidden');
             if (state.gameState === STATE_PLAY) {
                 state.isPaused = false;
                 audioSystem.resumeAll();
                 state.clock.getDelta(); // discard large delta from pause
+                if (!state.isInCutscene) {
+                    reportGameplayStart();
+                }
             }
         } else {
-            if (state.gameState === STATE_PLAY && !state.isInCutscene) {
+            if (state.gameState === STATE_PLAY && !state.isInCutscene && !state.isAdPlaying && !state.isTouchDevice) {
                 state.isPaused = true;
+                if (resumeTitle) resumeTitle.textContent = 'PAUSED';
+                if (resumeDesc) resumeDesc.textContent = 'Viewfinder paused. Click Resume to return to the forest.';
                 if (resumeScreen) resumeScreen.classList.remove('hidden');
                 audioSystem.stopAll();
+                reportGameplayStop();
                 // Reset movement keys to prevent stuck movement on resume
                 state.keys.w = false; state.keys.a = false; state.keys.s = false; state.keys.d = false;
                 state.keys.shift = false; state.keys.space = false;
@@ -67,9 +92,9 @@ export function setupInputControls() {
     });
 
     document.addEventListener('mousemove', (e) => {
-        if (document.pointerLockElement !== document.body || state.gameState !== STATE_PLAY || state.isInCutscene) return;
+        if (document.pointerLockElement !== document.body || state.gameState !== STATE_PLAY || state.isInCutscene || state.isAdPlaying) return;
 
-        const sensitivity = 0.0022;
+        const sensitivity = state.mouseSensitivity || 0.0022;
         state.mouseLook.yaw -= e.movementX * sensitivity;
         state.mouseLook.pitch -= e.movementY * sensitivity;
         state.mouseLook.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, state.mouseLook.pitch));
@@ -81,7 +106,7 @@ export function setupInputControls() {
     window.addEventListener('contextmenu', e => e.preventDefault());
 
     window.addEventListener('mousedown', (e) => {
-        if (state.isInCutscene) return;
+        if (state.isInCutscene || state.isAdPlaying) return;
         if (document.pointerLockElement !== document.body) return;
         if (e.button === 0) {
             fireCameraFlash();
@@ -95,6 +120,7 @@ export function toggleFlashlight() {
     if (state.gameState !== STATE_PLAY) return;
     if (state.batteryLevelValue <= 0) return;
 
+    state.onboarding.flashlightUsed = true;
     state.flashlightActive = !state.flashlightActive;
     state.flashlight.intensity = state.flashlightActive ? 2.8 : 0;
     audioSystem.playShutter();
@@ -145,8 +171,13 @@ export function updatePlayerMovement(deltaTime) {
     if (state.keys.d) state.playerMoveDirection.add(state.moveRight);
     if (state.keys.a) state.playerMoveDirection.sub(state.moveRight);
 
+    if (state.touchInput && (Math.abs(state.touchInput.moveX) > 0.05 || Math.abs(state.touchInput.moveY) > 0.05)) {
+        state.playerMoveDirection.addScaledVector(state.moveForward, -state.touchInput.moveY);
+        state.playerMoveDirection.addScaledVector(state.moveRight, state.touchInput.moveX);
+    }
+
     // --- STAMINA SYSTEM ---
-    const wantsToSprint = state.keys.shift && state.playerMoveDirection.lengthSq() > 0;
+    const wantsToSprint = (state.keys.shift || state.touchInput.sprinting) && state.playerMoveDirection.lengthSq() > 0;
     let isSprinting = false;
 
     if (state.isExhausted) {
@@ -183,6 +214,7 @@ export function updatePlayerMovement(deltaTime) {
     const isMoving = state.playerMoveDirection.lengthSq() > 0;
 
     if (isMoving) {
+        state.onboarding.moved = true;
         state.playerMoveDirection.normalize();
         
         const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
@@ -263,9 +295,11 @@ export function updatePlayerMovement(deltaTime) {
             state.isGrounded = true;
         }
     } else {
-        // Stick to terrain when grounded
-        state.playerGroup.position.y = THREE.MathUtils.lerp(state.playerGroup.position.y, groundY, 0.15);
-        if (Math.abs(state.playerGroup.position.y - groundY) < 0.1) {
+        // Frame-rate independent terrain smoothing
+        const alpha = 1 - Math.exp(-14.0 * deltaTime);
+        state.playerGroup.position.y = THREE.MathUtils.lerp(state.playerGroup.position.y, groundY, alpha);
+        if (Math.abs(state.playerGroup.position.y - groundY) < 0.05) {
+            state.playerGroup.position.y = groundY;
             state.isGrounded = true;
         }
     }
@@ -276,10 +310,11 @@ export function fireCameraFlash() {
     if (state.flashCooldownTimer > 0) return;
     
     if (state.batteryLevelValue < state.batteryCostValue) {
-        triggerHUDAlert("LOW BATTERY - RECHARGE NEEDED");
+        triggerHUDAlert("LOW BATTERY - COLLECT BATTERIES OR BANISH SPIRITS");
         return;
     }
 
+    state.onboarding.flashed = true;
     state.batteryLevelValue = Math.max(0, state.batteryLevelValue - state.batteryCostValue);
     state.flashCooldownTimer = state.flashCooldownDuration;
 
@@ -315,8 +350,7 @@ export function processFlashCombat() {
 
     const filmCapturedText = document.getElementById('film-captured');
 
-    // 1. Process Altar Cleansing (Concept: Stand within 6.0 units and photograph)
-    let cleansedAltarThisFrame = false;
+    // 1. Process Altar Cleansing (Stand within 6.5 units and photograph)
     for (let i = 0; i < state.altars.length; i++) {
         const altar = state.altars[i];
         if (altar.cleansed) continue;
@@ -325,30 +359,34 @@ export function processFlashCombat() {
         const dz = altar.z - state.playerGroup.position.z;
         const dist = Math.sqrt(dx*dx + dz*dz);
 
-        if (dist <= 6.0) {
+        if (dist <= 6.5) {
             const toAltar = new THREE.Vector3(dx, 0, dz).normalize();
             const dot = viewDirection.dot(toAltar);
 
-            if (dot >= 0.707) { // 90 degree FOV
+            if (dot >= 0.65) {
                 altar.cleansed = true;
                 state.altarsCleansed++;
-                if (state.triggerHappyTime) state.triggerHappyTime();
                 if (filmCapturedText) filmCapturedText.textContent = state.altarsCleansed;
-                cleansedAltarThisFrame = true;
 
                 altar.crystalMat.color.setHex(0x00ff66);
                 altar.light.color.setHex(0x00ff66);
                 altar.particleMat.color.setHex(0x00ff66);
+                if (altar.beaconMat) {
+                    altar.beaconMat.color.setHex(0x00ff66);
+                    altar.beaconMat.opacity = 0.35;
+                }
 
                 audioSystem.playAltarChime();
-                spawnCaptureParticles(new THREE.Vector3(altar.x, 2.3 + getTerrainHeight(altar.x, altar.z), altar.z));
+                spawnCaptureParticles(new THREE.Vector3(altar.x, 2.3 + getTerrainHeight(altar.x, altar.z), altar.z), 0x00ff66);
 
                 if (state.altarsCleansed >= WIN_TARGET) {
+                    state.isVictorySequence = true;
+                    triggerHUDAlert(`ALL ALTARS CLEANSED — SEAL BROKEN!`);
                     if (state.triggerVictory) {
-                        setTimeout(state.triggerVictory, 1500);
+                        setTimeout(state.triggerVictory, 1200);
                     }
                 } else {
-                    triggerHUDAlert(`CURSED ALTAR CLEANSED (${state.altarsCleansed}/3)`);
+                    triggerHUDAlert(`CURSED ALTAR CLEANSED (${state.altarsCleansed}/${WIN_TARGET})`);
                     triggerFearCaption('cleansed');
                 }
                 break;
@@ -356,9 +394,7 @@ export function processFlashCombat() {
         }
     }
 
-    if (cleansedAltarThisFrame) return;
-
-    // 2. Process Ghost Stun / Capture
+    // 2. Process Ghost Stun / Capture (runs even if an altar was cleansed this frame)
     for (let i = 0; i < state.ghosts.length; i++) {
         const ghost = state.ghosts[i];
         if (ghost.state === 'dying' || ghost.state === 'dead') continue;
@@ -375,11 +411,11 @@ export function processFlashCombat() {
             if (dot >= dotThreshold) {
                 if (ghost.state === 'drifting' || ghost.state === 'chasing') {
                     ghost.state = 'stunned';
-                    ghost.stunTimer = 2.6;
+                    ghost.stunTimer = 2.8;
                     ghost.bodyMat.color.setHex(0xffaa00);
                     ghost.light.color.setHex(0xffaa00);
                     audioSystem.playStunSizzle();
-                    triggerHUDAlert("ENTITY STUNNED - PHOTOGRAPH AGAIN TO DISSOLVE");
+                    triggerHUDAlert("SPIRIT STUNNED — FLASH AGAIN TO BANISH!");
                 } 
                 else if (ghost.state === 'stunned') {
                     ghost.state = 'dying';
@@ -387,15 +423,14 @@ export function processFlashCombat() {
                     spawnCaptureParticles(gPos.clone());
                     audioSystem.playMoan();
                     state.ghostsCaptured++;
-                    if (state.triggerHappyTime) state.triggerHappyTime();
-                    
-                    const GHOST_CAPTURE_CAP = 5;
-                    if (state.ghostsCaptured >= GHOST_CAPTURE_CAP) {
-                        triggerHUDAlert(`ALL SPIRITS BANISHED (${state.ghostsCaptured}/${GHOST_CAPTURE_CAP}) — FIND THE ALTARS`);
-                    } else {
-                        triggerHUDAlert(`ENTITY DISSOLVED (${state.ghostsCaptured}/${GHOST_CAPTURE_CAP})`);
-                    }
-                    
+
+                    // Reward spirit banishment with battery & warmth
+                    state.batteryLevelValue = Math.min(100.0, state.batteryLevelValue + SPIRIT_DISSOLVE_BATTERY_BONUS);
+                    state.warmth = Math.min(100.0, state.warmth + SPIRIT_DISSOLVE_WARMTH_BONUS);
+                    const spiritsEl = document.getElementById('spirits-banished');
+                    if (spiritsEl) spiritsEl.textContent = state.ghostsCaptured;
+
+                    triggerHUDAlert(`SPIRIT BANISHED (+${SPIRIT_DISSOLVE_BATTERY_BONUS}% BATT, +${SPIRIT_DISSOLVE_WARMTH_BONUS}% WARMTH)`);
                     state.fearCaptionCooldown = 0;
                     triggerFearCaption('dissolved');
                 }

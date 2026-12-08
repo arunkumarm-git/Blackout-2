@@ -16,3 +16,6 @@ Desktop.ini
 # Temporary / Log files
 *.tmp
 *.log
+
+# Build output
+dist/
